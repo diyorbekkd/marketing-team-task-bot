@@ -10,7 +10,7 @@ export const AssistantActionSchema = z.union([
       "REQUEST_REVISION", "CANCEL", "REOPEN"]),
     reason: z.string().trim().max(5000).nullable(), nextDeadline: DateTime.nullable() }).strict(),
   z.object({ kind: z.enum(["REQUEST_DEADLINE"]), taskId: z.uuid(),
-    requestedDeadline: DateTime, reason: z.string().trim().min(1).max(5000) }).strict(),
+    requestedDeadline: DateTime, reason: z.string().trim().max(2000).nullable() }).strict(),
   z.object({ kind: z.enum(["ADD_CHECKPOINT"]), taskId: z.uuid(),
     title: z.string().trim().min(1).max(200), dueAt: DateTime.nullable() }).strict(),
   z.object({ kind: z.enum(["COMPLETE_CHECKPOINT"]), taskId: z.uuid(), checkpointId: z.uuid() }).strict(),

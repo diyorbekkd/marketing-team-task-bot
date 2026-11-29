@@ -2090,17 +2090,18 @@ function TaskDetailPanel({
   };
 
   const requestDeadline = async () => {
-    if (!dlDate || !dlReason) return;
+    const canChangeDirectly = currentUser.role === "HEAD_OF_MARKETING" || detail?.task.creatorId === currentUser.id;
+    if (!dlDate || (!canChangeDirectly && !dlReason.trim())) return;
     setActionPending(true);
     setActionError(null);
-    const { error: e } = await apiFetch<unknown>(
+    const { data, error: e } = await apiFetch<{ kind: "CHANGED"; task: Task } | { kind: "REQUESTED" }>(
       `/api/tasks/${taskId}/deadline-requests`,
       {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           requestedDeadline: localDatetimeToISO(dlDate),
-          reason: dlReason,
+          ...(canChangeDirectly ? {} : { reason: dlReason }),
         }),
       }
     );
@@ -2109,7 +2110,11 @@ function TaskDetailPanel({
     setShowDLRequest(false);
     setDlDate("");
     setDlReason("");
-    await load();
+    if (data?.kind === "CHANGED") {
+      setDetail((previous) => previous ? { ...previous, task: data.task } : previous);
+      onRefresh();
+    }
+    void load(true);
   };
 
   const resolveDeadline = async (reqId: string, approve: boolean) => {
@@ -2629,24 +2634,26 @@ function TaskDetailPanel({
               </section>
             )}
 
-            {/* Request deadline change (assignee only, non-terminal) */}
-            {isAssignee && !isTerminal(task.status) && (
+            {/* Direct change for a creator/Head; request for another assignee. */}
+            {(canManageTask || isAssignee) && !isTerminal(task.status) && (
               <section className="ma-section">
                 <h3>Muddatni o‘zgartirish</h3>
                 {showDLRequest ? (
                   <div className="ma-block-form">
-                    <label htmlFor="dl-date">Taklif qilinayotgan muddat</label>
+                    <label htmlFor="dl-date">{canManageTask ? "Yangi muddat" : "Taklif qilinayotgan muddat"}</label>
                     <input id="dl-date" type="datetime-local" value={dlDate} onChange={(e) => setDlDate(e.target.value)} />
-                    <label htmlFor="dl-reason">Sabab</label>
-                    <textarea id="dl-reason" value={dlReason} onChange={(e) => setDlReason(e.target.value)} rows={2} placeholder="Nega qo‘shimcha vaqt kerak?" />
+                    {!canManageTask && <>
+                      <label htmlFor="dl-reason">Sabab</label>
+                      <textarea id="dl-reason" value={dlReason} onChange={(e) => setDlReason(e.target.value)} rows={2} placeholder="Nega qo‘shimcha vaqt kerak?" />
+                    </>}
                     <div className="ma-form-row">
-                      <button className="ma-btn primary" disabled={actionPending || !dlDate || !dlReason.trim()} onClick={requestDeadline}>So‘rov yuborish</button>
+                      <button className="ma-btn primary" disabled={actionPending || !dlDate || (!canManageTask && !dlReason.trim())} onClick={requestDeadline}>{canManageTask ? "Muddatni saqlash" : "So‘rov yuborish"}</button>
                       <button className="ma-btn secondary" onClick={() => setShowDLRequest(false)}>Bekor qilish</button>
                     </div>
                     {actionError && <div className="ma-error-inline" role="alert">{actionError}</div>}
                   </div>
                 ) : (
-                  <button className="ma-btn secondary" onClick={() => setShowDLRequest(true)}>Muddat o‘zgarishini so‘rash</button>
+                  <button className="ma-btn secondary" onClick={() => { setDlDate(isoToTashkentLocalInput(task.deadline)); setShowDLRequest(true); }}>{canManageTask ? "Muddatni o‘zgartirish" : "Muddat o‘zgarishini so‘rash"}</button>
                 )}
               </section>
             )}

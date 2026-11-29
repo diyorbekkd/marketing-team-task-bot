@@ -534,6 +534,45 @@ describe("MarketingService MVP permissions", () => {
     }));
   });
 
+  it("changes a creator's own task deadline directly and keeps another assignee on the request path", async () => {
+    const selfTask = task({ status: "IN_PROGRESS", assigneeId: creator.id });
+    const repo = repository({ getTask: vi.fn(async () => selfTask) });
+    const service = new MarketingService(repo, notifier());
+    const nextDeadline = "2099-09-09T13:00:00.000Z";
+
+    await expect(service.changeOrRequestDeadline(creator, ids.task, { requestedDeadline: nextDeadline }))
+      .resolves.toMatchObject({ kind: "CHANGED", task: { deadline: nextDeadline } });
+    expect(repo.updateTask).toHaveBeenCalledWith({ taskId: ids.task, actorId: creator.id,
+      patch: { deadline: nextDeadline } });
+    expect(repo.createDeadlineChangeRequest).not.toHaveBeenCalled();
+
+    vi.mocked(repo.getTask).mockResolvedValue(task({ status: "IN_PROGRESS" }));
+    await expect(service.changeOrRequestDeadline(assignee, ids.task, { requestedDeadline: nextDeadline }))
+      .rejects.toMatchObject({ code: "INVALID_INPUT" });
+    await expect(service.changeOrRequestDeadline(assignee, ids.task, {
+      requestedDeadline: nextDeadline, reason: "Assets are late",
+    })).resolves.toMatchObject({ kind: "REQUESTED" });
+    expect(repo.createDeadlineChangeRequest).toHaveBeenCalledTimes(1);
+    expect(repo.updateTask).toHaveBeenCalledTimes(1);
+  });
+
+  it("lets the creator and Head change a task deadline without self approval, but denies outsiders and terminal tasks", async () => {
+    const repo = repository({ getTask: vi.fn(async () => task({ status: "IN_PROGRESS" })) });
+    const service = new MarketingService(repo, notifier());
+    const input = { requestedDeadline: "2099-09-09T13:00:00.000Z" };
+
+    await expect(service.changeOrRequestDeadline(creator, ids.task, input)).resolves.toMatchObject({ kind: "CHANGED" });
+    await expect(service.changeOrRequestDeadline(head, ids.task, input)).resolves.toMatchObject({ kind: "CHANGED" });
+    await expect(service.changeOrRequestDeadline(unrelated, ids.task, input)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await expect(service.changeOrRequestDeadline(creator, ids.task, {
+      requestedDeadline: "2026-09-08T13:00:00.000Z",
+    })).rejects.toMatchObject({ code: "INVALID_INPUT" });
+    vi.mocked(repo.getTask).mockResolvedValue(task({ status: "DONE" }));
+    await expect(service.changeOrRequestDeadline(creator, ids.task, input)).rejects.toMatchObject({ code: "CONFLICT" });
+    expect(repo.updateTask).toHaveBeenCalledTimes(2);
+    expect(repo.createDeadlineChangeRequest).not.toHaveBeenCalled();
+  });
+
   it("allows only creator or Head to resolve a pending deadline request", async () => {
     const repo = repository();
     const notifications = notifier();

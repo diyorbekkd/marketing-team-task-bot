@@ -378,13 +378,15 @@ export function createTelegramUpdateHandler(service: MarketingService, config: T
         return { messages: [{ chatId: message.chat.id, text: `Tuzatish so‘raldi. Vazifa holati: ${uz.taskStatus[task.status]}.` }] };
       }
 
-      const deadlineMatch = text.match(/^\/deadline\s+([0-9a-f-]{36})\s+(\d{1,2}\.\d{1,2}(?:\.\d{4})?\s+\d{1,2}:\d{2})\s+(.+)$/is);
+      const deadlineMatch = text.match(/^\/deadline\s+([0-9a-f-]{36})\s+(\d{1,2}\.\d{1,2}(?:\.\d{4})?\s+\d{1,2}:\d{2})(?:\s+(.+))?$/is);
       if (deadlineMatch) {
-        const request = await service.requestDeadlineChange(actor, deadlineMatch[1], {
+        const result = await service.changeOrRequestDeadline(actor, deadlineMatch[1], {
           requestedDeadline: parseTashkentDeadline(deadlineMatch[2]),
-          reason: deadlineMatch[3],
+          ...(deadlineMatch[3] ? { reason: deadlineMatch[3] } : {}),
         });
-        return { messages: [{ chatId: message.chat.id, text: `Muddatni o‘zgartirish so‘rovi yaratildi: ${request.id}` }] };
+        return { messages: [{ chatId: message.chat.id, text: result.kind === "CHANGED"
+          ? "Vazifa muddati o‘zgartirildi."
+          : `Muddatni o‘zgartirish so‘rovi yaratildi: ${result.deadlineRequest.id}` }] };
       }
 
       if (looksLikeTaskShorthand(text)) {

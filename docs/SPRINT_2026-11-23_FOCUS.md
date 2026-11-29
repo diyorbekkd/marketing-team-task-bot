@@ -24,7 +24,7 @@ This sprint is built on the current Preview branch. Production remains unchanged
 ## Order and release boundary
 
 1. **Reliability:** durable action notification intent and recovery, sign-out, role and permission tests. No production deployment.
-2. **Focus MVP:** daily primary/supporting choices and simpler Home, followed by actionable status check-ins. Develop and approve SOPs before adding SOP-driven checkpoint suggestions. Keep the existing deadline-request approval path and optional planning/checkpoint fields.
+2. **Focus MVP:** daily primary/supporting choices and simpler Home, followed by actionable status check-ins. Develop and approve SOPs before adding SOP-driven checkpoint suggestions. Keep deadline-request approval for assignees who need another person to decide; the Head's 2026-11-29 correction permits creators and Head to change deadlines directly. Keep optional planning/checkpoint fields.
 3. **Preview acceptance:** Head and ordinary employee test; inspect signed-in latency and accessibility on desktop/mobile. Fix confirmed issues.
 4. **Release rehearsal:** confirmed database backup/restore path, all pending migrations in order, RLS/grants and data counts, Production AI key. Re-run full quality gate on the exact commit.
 5. **Production:** deploy only the reviewed build, smoke-test Head/employee actions, AI, notifications, outbox, and rollback readiness. Operator production-bot verification stays explicitly deferred until the Head provides its status.

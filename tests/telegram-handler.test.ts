@@ -57,7 +57,7 @@ function serviceMock(overrides: Record<string, unknown> = {}) {
     createTaskForUsername: vi.fn(async () => ({ task, assignee, notification: { status: "SENT" as const } })),
     createTasksBulk: vi.fn(async () => []),
     performTaskAction: vi.fn(async () => ({ ...task, status: "IN_PROGRESS" })),
-    requestDeadlineChange: vi.fn(),
+    changeOrRequestDeadline: vi.fn(async () => ({ kind: "CHANGED", task })),
     resolveDeadlineChangeRequest: vi.fn(async () => ({ status: "APPROVED" })),
     ...overrides,
   } as unknown as MarketingService;
@@ -368,6 +368,34 @@ describe("Telegram MVP handler", () => {
     expect(service.resolveDeadlineChangeRequest).toHaveBeenCalledWith(actor, requestId, true);
     expect(result.messages[0]?.text).toContain("tasdiqlandi");
     expect(result.callbackQueryId).toBe("callback-2");
+  });
+
+  it("changes the creator's deadline from the bot without a request or reason", async () => {
+    const service = serviceMock();
+    const handler = createTelegramUpdateHandler(service, handlerConfig);
+    const result = await handler(TelegramUpdateSchema.parse({
+      update_id: 17,
+      message: { message_id: 7, chat: { id: 42, type: "private" },
+        from: { id: 42, is_bot: false, first_name: "Team" },
+        text: `/deadline ${task.id} 09.09.2026 18:00` },
+    }));
+    expect(service.changeOrRequestDeadline).toHaveBeenCalledWith(actor, task.id,
+      { requestedDeadline: expect.any(String) });
+    expect(result.messages[0]?.text).toContain("o‘zgartirildi");
+  });
+
+  it("keeps an assignee's bot deadline change as a request", async () => {
+    const requestId = "30000000-0000-4000-8000-000000000001";
+    const service = serviceMock({ changeOrRequestDeadline: vi.fn(async () => ({
+      kind: "REQUESTED", deadlineRequest: { id: requestId },
+    })) });
+    const result = await createTelegramUpdateHandler(service, handlerConfig)(TelegramUpdateSchema.parse({
+      update_id: 18,
+      message: { message_id: 8, chat: { id: 43, type: "private" },
+        from: { id: 43, is_bot: false, first_name: "Editor" },
+        text: `/deadline ${task.id} 09.09.2026 18:00 Assets are late` },
+    }));
+    expect(result.messages[0]?.text).toContain(requestId);
   });
 
   it("maps review revision buttons to the shared task workflow", async () => {

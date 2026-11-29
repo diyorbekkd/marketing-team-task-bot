@@ -13,7 +13,7 @@ const turn: AssistantTurn = { id: "20000000-0000-4000-8000-000000000001", userId
   status: "PENDING", createdAt: "2026-11-16T12:00:00Z",
   proposal: null, proposalStatus: null, proposalExpiresAt: null, actionResult: null };
 const task = { id: "30000000-0000-4000-8000-000000000001", title: "Post tayyorlash",
-  assigneeId: actor.id, creatorId: actor.id, status: "ASSIGNED" } as Task;
+  assigneeId: actor.id, creatorId: actor.id, status: "ASSIGNED", deadline: "2099-11-21T12:00:00+05:00" } as Task;
 const checkpoint = { id: "50000000-0000-4000-8000-000000000001", taskId: task.id,
   title: "Ssenariyni tekshirish", completedAt: null } as TaskCheckpoint;
 
@@ -36,7 +36,7 @@ function fixture() {
     listUsers: vi.fn(async () => [actor]),
     createTaskQueued: vi.fn(async () => ({ task, assignee: actor, notification: { status: "QUEUED" } })),
     performTaskAction: vi.fn(async () => ({ ...task, status: "IN_PROGRESS" })),
-    requestDeadlineChange: vi.fn(async () => ({ id: "40000000-0000-4000-8000-000000000001" })),
+    changeOrRequestDeadline: vi.fn(async () => ({ kind: "CHANGED" as const, task })),
     addCheckpoint: vi.fn(async (_actor: User, _taskId: string, input: { title: string }) => ({ title: input.title })),
     listCheckpointsForTask: vi.fn(async () => [checkpoint]),
     completeCheckpoint: vi.fn(async () => ({ ...checkpoint, completedAt: "2026-11-23T12:00:00Z" })),
@@ -127,7 +127,7 @@ describe("assistant authorization and cost boundary", () => {
     expect(response.proposal).toBeNull();
   });
 
-  it("routes status changes and deadline requests through the permission-checking service", async () => {
+  it("routes status and deadline changes through the permission-checking service", async () => {
     const { service, repository, marketing } = fixture();
     repository.claimAction.mockResolvedValueOnce({ fresh: true, proposal: { summary: "Holatni o‘zgartirish",
       action: { kind: "CHANGE_STATUS", taskId: task.id, action: "ACCEPT", reason: null, nextDeadline: null } } });
@@ -139,8 +139,22 @@ describe("assistant authorization and cost boundary", () => {
       action: { kind: "REQUEST_DEADLINE", taskId: task.id,
         requestedDeadline: "2099-11-21T12:00:00+05:00", reason: "Mijoz javobi kutilmoqda" } } });
     await service.confirm(actor, turn.id);
-    expect(marketing.requestDeadlineChange).toHaveBeenCalledWith(actor, task.id,
+    expect(marketing.changeOrRequestDeadline).toHaveBeenCalledWith(actor, task.id,
       { requestedDeadline: "2099-11-21T12:00:00+05:00", reason: "Mijoz javobi kutilmoqda" });
+  });
+
+  it("proposes a direct deadline change without a reason for a self-owned task", async () => {
+    const { service, model, repository, marketing } = fixture();
+    const action = { kind: "REQUEST_DEADLINE" as const, taskId: task.id,
+      requestedDeadline: "2099-11-21T12:00:00+05:00", reason: null };
+    model.generate.mockResolvedValue({ answer: "Muddatni o‘zgartiraman.", action,
+      inputTokens: 30, outputTokens: 15 });
+    const result = await service.respond(actor, { source: "WEB", requestKey: "web_direct_deadline", text: "Muddatni o‘zgartir" });
+    expect(result.proposal?.summary).toContain("Muddatni o‘zgartirish");
+    repository.claimAction.mockResolvedValueOnce({ fresh: true, proposal: result.proposal! });
+    await expect(service.confirm(actor, turn.id)).resolves.toMatchObject({ answer: expect.stringContaining("muddat") });
+    expect(marketing.changeOrRequestDeadline).toHaveBeenCalledWith(actor, task.id,
+      { requestedDeadline: action.requestedDeadline });
   });
 
   it("requires confirmation before adding a checkpoint to a visible task", async () => {

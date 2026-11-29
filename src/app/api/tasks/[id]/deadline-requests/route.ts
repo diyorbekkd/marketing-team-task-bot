@@ -6,8 +6,8 @@ export async function POST(request: Request, context: { params: Promise<{ id: st
   try {
     const actor = await requireRequestActor();
     const { id } = await context.params;
-    const deadlineRequest = await getMarketingService().requestDeadlineChange(actor, id, await request.json());
-    return Response.json({ deadlineRequest }, { status: 201 });
+    const result = await getMarketingService().changeOrRequestDeadline(actor, id, await request.json());
+    return Response.json(result, { status: result.kind === "REQUESTED" ? 201 : 200 });
   } catch (error) {
     return errorResponse(error);
   }

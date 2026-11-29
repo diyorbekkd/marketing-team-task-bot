@@ -1,6 +1,6 @@
 import { CreateTaskInputSchema, isOverdue } from "@/domain/task";
 import type { ActorContext, TeamRole } from "@/domain/permissions";
-import { canApproveDeadlineRequest, canEditTask, isAssignee, isCreator, isHead } from "@/domain/permissions";
+import { canApproveDeadlineRequest, canChangeDeadline, canEditTask, isAssignee, isCreator, isHead } from "@/domain/permissions";
 import type { DeadlineChangeRequest, Task, User } from "@/domain/models";
 import { TaskActionInputSchema, canTransition, statusForAction } from "@/domain/workflow";
 import type { MarketingRepository, TelegramIdentityInput } from "./ports/marketing-repository";
@@ -46,6 +46,11 @@ const DeadlineRequestInputSchema = z.object({
   requestedDeadline: z.string().datetime({ offset: true }),
   reason: z.string().trim().min(1).max(2000),
 });
+
+const DeadlineChangeInputSchema = z.object({
+  requestedDeadline: z.string().datetime({ offset: true }),
+  reason: z.string().trim().max(2000).optional(),
+}).strict();
 
 const UpdateTaskInputSchema = z.object({
   title: z.string().trim().min(1).max(200).optional(),
@@ -1493,6 +1498,35 @@ export class MarketingService {
       true,
     );
     return deadlineRequest;
+  }
+
+  async changeOrRequestDeadline(actor: User, taskId: string, input: unknown): Promise<
+    { kind: "CHANGED"; task: Task } | { kind: "REQUESTED"; deadlineRequest: DeadlineChangeRequest }
+  > {
+    const parsed = DeadlineChangeInputSchema.parse(input);
+    const task = await this.requireVisibleTask(actor, taskId);
+    if (["DONE", "CANCELLED"].includes(task.status)) {
+      throw new ApplicationError("CONFLICT", "Yakunlangan vazifa muddatini o‘zgartirib bo‘lmaydi.");
+    }
+    if (Date.parse(parsed.requestedDeadline) === Date.parse(task.deadline)) {
+      throw new ApplicationError("INVALID_INPUT", "Yangi muddat joriy muddatdan farq qilishi kerak.");
+    }
+    if (canChangeDeadline(actorFromUser(actor), taskAccess(task))) {
+      const changed = await this.repository.updateTask({
+        taskId, actorId: actor.id, patch: { deadline: parsed.requestedDeadline },
+      });
+      return { kind: "CHANGED", task: changed };
+    }
+    if (!isAssignee(actorFromUser(actor), taskAccess(task))) {
+      throw new ApplicationError("FORBIDDEN", "Muddatni faqat yaratuvchi o‘zgartiradi yoki mas’ul so‘raydi.");
+    }
+    if (!parsed.reason?.trim()) {
+      throw new ApplicationError("INVALID_INPUT", "Muddat so‘rovi uchun sabab yozing.");
+    }
+    const deadlineRequest = await this.requestDeadlineChange(actor, taskId, {
+      requestedDeadline: parsed.requestedDeadline, reason: parsed.reason,
+    });
+    return { kind: "REQUESTED", deadlineRequest };
   }
 
   async resolveDeadlineChangeRequest(

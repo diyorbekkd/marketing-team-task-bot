@@ -138,8 +138,10 @@ export class AssistantService {
       return { action, summary: `Checkpointni bajarildi deb belgilash: ${task.title}\nBand: ${checkpoint.title}` };
     }
     if (action.kind === "REQUEST_DEADLINE") {
-      if (task.assigneeId !== actor.id || Date.parse(action.requestedDeadline) <= Date.now()) return null;
-      return { action, summary: `Muddat so‘rovi: ${task.title}\nYangi muddat: ${localDeadline(action.requestedDeadline)}\nSabab: ${action.reason}` };
+      const canChange = task.creatorId === actor.id || actor.role === "HEAD_OF_MARKETING";
+      if ((!canChange && (task.assigneeId !== actor.id || !action.reason?.trim())) ||
+        Date.parse(action.requestedDeadline) <= Date.now()) return null;
+      return { action, summary: `${canChange ? "Muddatni o‘zgartirish" : "Muddat so‘rovi"}: ${task.title}\nYangi muddat: ${localDeadline(action.requestedDeadline)}${action.reason ? `\nSabab: ${action.reason}` : ""}` };
     }
     const assigneeActions = ["ACCEPT", "BLOCK", "RESUME", "SUBMIT_REVIEW"];
     const reviewerActions = ["APPROVE", "REQUEST_REVISION"];
@@ -149,7 +151,9 @@ export class AssistantService {
       (action.action === "CANCEL" && task.creatorId !== actor.id && actor.role !== "HEAD_OF_MARKETING") ||
       (action.action === "REOPEN" && actor.role !== "HEAD_OF_MARKETING") ||
       (action.action === "BLOCK" && !action.reason)) return null;
-    return { action, summary: `Holatni o‘zgartirish: ${task.title}\nAmal: ${actionLabels[action.action]}${action.reason ? `\nSabab: ${action.reason}` : ""}` };
+    const actionLabel = action.action === "SUBMIT_REVIEW" && task.creatorId === actor.id && task.assigneeId === actor.id
+      ? "Bajarildi deb bevosita tasdiqlash" : actionLabels[action.action];
+    return { action, summary: `Holatni o‘zgartirish: ${task.title}\nAmal: ${actionLabel}${action.reason ? `\nSabab: ${action.reason}` : ""}` };
   }
 
   async confirm(actor: User, turnId: string) {
@@ -180,10 +184,12 @@ export class AssistantService {
         const checkpoint = await this.marketing.completeCheckpoint(actor, action.checkpointId, action.taskId);
         answer = `✅ Checkpoint bajarildi: ${checkpoint.title}.`;
       } else {
-        const request = await this.marketing.requestDeadlineChange(actor, action.taskId, {
-          requestedDeadline: action.requestedDeadline, reason: action.reason,
+        const result = await this.marketing.changeOrRequestDeadline(actor, action.taskId, {
+          requestedDeadline: action.requestedDeadline, ...(action.reason ? { reason: action.reason } : {}),
         });
-        answer = `✅ Muddat so‘rovi yuborildi (#${request.id.slice(0, 8)}). Tasdiq kutilmoqda.`;
+        answer = result.kind === "CHANGED"
+          ? `✅ ${result.task.title}: muddat ${localDeadline(result.task.deadline)} ga o‘zgardi.`
+          : `✅ Muddat so‘rovi yuborildi (#${result.deadlineRequest.id.slice(0, 8)}). Tasdiq kutilmoqda.`;
       }
       await this.repository.finishAction({ turnId, userId: actor.id, result: answer, success: true });
       return { answer, reused: false };
