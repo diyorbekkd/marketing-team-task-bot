@@ -42,8 +42,6 @@ export function MyDayPanel({ tasks, userId, refreshKey, view, onOpen, onBack, on
   useEffect(() => {
     const controller = new AbortController();
     const clock = window.setInterval(() => setReferenceNow(Date.now()), 60_000);
-    // eslint-disable-next-line react-hooks/set-state-in-effect
-    setLoading(true);
     fetch("/api/plans", { credentials: "same-origin", signal: controller.signal })
       .then(async (response) => {
         if (!response.ok) throw new Error("Plans unavailable");
