@@ -25,6 +25,24 @@ export interface Checkpoint {
   createdAt: string;
 }
 
+interface PlanDraft {
+  important: string;
+  urgent: string;
+  estimate: string;
+}
+
+function draftFromPlan(plan: PersonalPlan | null): PlanDraft {
+  return {
+    important: plan?.isImportant == null ? "" : String(plan.isImportant),
+    urgent: plan?.urgentOverride == null ? "" : String(plan.urgentOverride),
+    estimate: plan?.estimatedMinutes?.toString() ?? "",
+  };
+}
+
+function sameDraft(left: PlanDraft, right: PlanDraft) {
+  return left.important === right.important && left.urgent === right.urgent && left.estimate === right.estimate;
+}
+
 async function write<T>(url: string, method: string, body?: unknown): Promise<T> {
   const response = await fetch(url, {
     method, credentials: "same-origin",
@@ -53,9 +71,13 @@ export function TaskPlanningPanel({ taskId, terminal, canEditCheckpoints = true,
   onRefreshPlan: () => void;
   onRefreshDetail: () => void;
 }) {
-  const [important, setImportant] = useState(plan?.isImportant === null || plan?.isImportant === undefined ? "" : String(plan.isImportant));
-  const [urgent, setUrgent] = useState(plan?.urgentOverride === null || plan?.urgentOverride === undefined ? "" : String(plan.urgentOverride));
-  const [estimate, setEstimate] = useState(plan?.estimatedMinutes?.toString() ?? "");
+  const [important, setImportant] = useState(() => draftFromPlan(plan).important);
+  const [urgent, setUrgent] = useState(() => draftFromPlan(plan).urgent);
+  const [estimate, setEstimate] = useState(() => draftFromPlan(plan).estimate);
+  const draftRef = useRef<PlanDraft>(draftFromPlan(plan));
+  const savedDraftRef = useRef<PlanDraft>(draftFromPlan(plan));
+  const savingPlanRef = useRef(false);
+  const [planPending, setPlanPending] = useState(false);
   const [title, setTitle] = useState("");
   const [dueDateTime, setDueDateTime] = useState("");
   const [pending, setPending] = useState(false);
@@ -80,19 +102,45 @@ export function TaskPlanningPanel({ taskId, terminal, canEditCheckpoints = true,
   };
 
   const savePlan = async () => {
-    setPending(true); setError(null);
+    if (savingPlanRef.current || sameDraft(draftRef.current, savedDraftRef.current)) return;
+    savingPlanRef.current = true;
+    setPlanPending(true);
+    setError(null);
     try {
-      const result = await write<{ plan: PersonalPlan }>(`/api/tasks/${taskId}/plan`, "PUT", {
-        isImportant: important === "" ? null : important === "true",
-        urgentOverride: urgent === "" ? null : urgent === "true",
-        plannedOn: null,
-        estimatedMinutes: estimate ? Number(estimate) : null,
-      });
-      onPlan(result.plan);
-      onRefreshPlan();
+      // Serialize rapid changes so an older response cannot overwrite a newer choice.
+      while (!sameDraft(draftRef.current, savedDraftRef.current)) {
+        const draft = { ...draftRef.current };
+        const minutes = draft.estimate === "" ? null : Number(draft.estimate);
+        if (minutes !== null && (!Number.isInteger(minutes) || minutes < 5 || minutes > 1440)) {
+          throw new Error("Taxminiy vaqt 5–1440 daqiqa bo‘lishi kerak.");
+        }
+        const result = await write<{ plan: PersonalPlan }>(`/api/tasks/${taskId}/plan`, "PUT", {
+          isImportant: draft.important === "" ? null : draft.important === "true",
+          urgentOverride: draft.urgent === "" ? null : draft.urgent === "true",
+          plannedOn: null,
+          estimatedMinutes: minutes,
+        });
+        savedDraftRef.current = draftFromPlan(result.plan);
+        onPlan(result.plan);
+        onRefreshPlan();
+      }
     } catch (cause) {
+      const saved = savedDraftRef.current;
+      draftRef.current = saved;
+      setImportant(saved.important);
+      setUrgent(saved.urgent);
+      setEstimate(saved.estimate);
       setError(cause instanceof Error ? cause.message : "Reja saqlanmadi.");
-    } finally { setPending(false); }
+    } finally {
+      savingPlanRef.current = false;
+      setPlanPending(false);
+    }
+  };
+
+  const changePlan = (update: Partial<PlanDraft>) => {
+    draftRef.current = { ...draftRef.current, ...update };
+    setError(null);
+    void savePlan();
   };
 
   const addCheckpoint = async () => {
@@ -170,22 +218,24 @@ export function TaskPlanningPanel({ taskId, terminal, canEditCheckpoints = true,
 
   return <section className="ma-section ma-planning" aria-label="Shaxsiy reja va checkpointlar">
     <h3>Reja va progress</h3>
-    <p className="ma-muted">Barchasi ixtiyoriy. Shoshilinchlik deadline’dan 48 soat oldin avtomatik taklif qilinadi.</p>
+    <p className="ma-muted">Barchasi ixtiyoriy. Matritsada sizga biriktirilgan ochiq vazifalar sanaladi. Shoshilinchlik deadline’dan 48 soat oldin avtomatik taklif qilinadi.</p>
     <div className="ma-planning-grid">
       <label>Muhimlik
-        <select value={important} onChange={(event) => setImportant(event.target.value)}>
+        <select value={important} onChange={(event) => { setImportant(event.target.value); changePlan({ important: event.target.value }); }}>
           <option value="">Belgilanmagan</option><option value="true">Muhim</option><option value="false">Muhim emas</option>
         </select>
       </label>
       <label>Shoshilinchlik
-        <select value={urgent} onChange={(event) => setUrgent(event.target.value)}>
+        <select value={urgent} onChange={(event) => { setUrgent(event.target.value); changePlan({ urgent: event.target.value }); }}>
           <option value="">Avtomatik (deadlinega 48 soat qolganda)</option>
           <option value="true">Shoshilinch</option><option value="false">Shoshilinch emas</option>
         </select>
       </label>
-      <label>Taxminiy vaqt (daqiqa)<input type="number" min="5" max="1440" step="5" value={estimate} onChange={(event) => setEstimate(event.target.value)} /></label>
+      <label>Taxminiy vaqt (daqiqa)<input type="number" min="5" max="1440" step="5" value={estimate}
+        onChange={(event) => setEstimate(event.target.value)}
+        onBlur={() => changePlan({ estimate })} onKeyDown={(event) => { if (event.key === "Enter") event.currentTarget.blur(); }} /></label>
     </div>
-    <button className="ma-btn secondary" disabled={pending} onClick={savePlan}>Rejani saqlash</button>
+    {planPending && <p className="ma-muted" role="status">Reja saqlanmoqda…</p>}
 
     <div className="ma-planning-checkpoints">
       <h3>Checkpointlar {checkpoints.length > 0 && <span className="ma-muted">{completed}/{checkpoints.length}</span>}</h3>

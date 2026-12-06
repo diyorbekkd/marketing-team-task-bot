@@ -31,7 +31,7 @@ export interface DayWorkItem<T extends DayPlanTask> {
   shootToday: boolean;
 }
 
-export function groupTodayWork<T extends DayPlanTask>(
+export function groupDayAndOpenWork<T extends DayPlanTask>(
   tasks: readonly T[], plans: readonly DayPlanEntry[], checkpoints: readonly DayCheckpoint[], userId: string, now: Date,
 ): Record<DayPlanGroup, DayWorkItem<T>[]> {
   const today = tashkentDateKey(now);
@@ -51,15 +51,15 @@ export function groupTodayWork<T extends DayPlanTask>(
     const taskCheckpoints = checkpointsByTask.get(task.id) ?? [];
     const deadlineToday = tashkentDateKey(new Date(task.deadline)) === today;
     const shootToday = Boolean(task.shootAt && tashkentDateKey(new Date(task.shootAt)) === today);
-    if (!deadlineToday && !shootToday && taskCheckpoints.length === 0) continue;
     const item = { task, checkpoints: taskCheckpoints, deadlineToday, shootToday };
-    result.today.push(item);
+    if (deadlineToday || shootToday || taskCheckpoints.length > 0) result.today.push(item);
     const plan = byTask.get(task.id);
     if (plan?.isImportant == null) {
       result.unclassified.push(item);
       continue;
     }
-    const urgent = plan.urgentOverride ?? new Date(task.deadline).getTime() <= now.getTime() + 48 * 60 * 60 * 1000;
+    const urgent = plan.urgentOverride ?? (new Date(task.deadline).getTime() <= now.getTime() + 48 * 60 * 60 * 1000
+      || shootToday || taskCheckpoints.some((checkpoint) => !checkpoint.completedAt));
     const group = plan.isImportant
       ? (urgent ? "important_urgent" : "important_later")
       : (urgent ? "urgent_other" : "later_other");
