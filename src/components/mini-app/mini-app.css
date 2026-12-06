@@ -1159,6 +1159,12 @@
 .ma-btn.danger    { background: var(--danger-soft); color: var(--danger-text); }
 .ma-btn.full      { width: 100%; text-align: center; }
 
+.ma-backup-section { margin-top: 24px; padding-top: 18px; border-top: 1px solid var(--line); }
+.ma-backup-section h3 { margin: 0 0 8px; font-size: 0.9rem; color: var(--ink); }
+.ma-backup-section p { margin: 0 0 12px; font-size: 0.78rem; }
+.ma-backup-section p:last-child { margin: 10px 0 0; }
+.ma-backup-link { display: flex; align-items: center; justify-content: center; text-decoration: none; margin-top: 8px; }
+
 /* ── Deadline request ──────────────────────────────────────────────────────── */
 
 .ma-dl-req {

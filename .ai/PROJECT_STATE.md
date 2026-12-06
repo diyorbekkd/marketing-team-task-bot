@@ -1,5 +1,7 @@
 # Project state
 
+- 2026-12-06 Production backup hotfix prepared on `codex/production-export-backup` from the live `14ee177` baseline: Head-only application-data JSON and task CSV exports, plus private bot delivery for Telegram Mini App users. No schema migration. The first eight Production migrations create 12 public application tables; the backup allowlist covers all 12 and has a migration-coverage test. Local lint, typecheck, 211 tests, build, and runtime dependency audit passed. The independent Claude review script could not run because `claude` is unavailable. The export is a data recovery aid, not a Supabase platform backup; it needs a quiet release window and independent file retention. See `docs/BACKUP_EXPORT.md`.
+
 - Current sprint: Fast-track MVP vertical slice, plus two authorized follow-on phases: (1) daily/weekly summaries, `#posting` checklist, recurring tasks, workload/bottleneck analytics; (2) deadline reminders + team-member deactivation/reactivation.
 - Current branch: `fast-track/mvp`
 - Current objective: Live-verify both follow-on phases against production. Phase 1's report/cron logic was already manually verified live (see below); phase 2 (this pass) needs a real reminder round trip and a real deactivate/reactivate round trip using a known test account — see the handoff report's "Exact real tests performed" / "still needed" for the precise steps. The older MVP live-verification backlog (ordinary-conversation non-trigger, deadline-request/review round trips, Mini App click-through) is still open and can be resumed alongside these.
