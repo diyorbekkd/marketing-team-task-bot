@@ -3,8 +3,8 @@ import "server-only";
 import { createHash } from "node:crypto";
 import { getSupabaseAdminClient } from "@/server/db/supabase";
 
-// The twelve application tables in the deployed 2026-09-14 schema. Update this
-// allowlist alongside any future production migration that adds a data table.
+// Durable task-system data through the latest repository migration. Private AI
+// conversations and short-lived web login challenges are deliberately excluded.
 export const BACKUP_TABLES = [
   "users",
   "user_events",
@@ -18,16 +18,39 @@ export const BACKUP_TABLES = [
   "task_checklist_items",
   "report_deliveries",
   "task_reminder_deliveries",
+  "task_comments",
+  "notification_outbox",
+  "user_notification_preferences",
+  "workflow_templates",
+  "workflow_template_steps",
+  "workflow_runs",
+  "user_task_plans",
+  "task_checkpoints",
+  "task_video_briefs",
+  "task_templates",
+  "task_template_instances",
+  "browser_task_requests",
+  "browser_action_notification_intents",
 ] as const;
 
 export type BackupTable = (typeof BACKUP_TABLES)[number];
-export type BackupRow = Record<string, unknown> & { id: string };
+export type BackupRow = Record<string, unknown>;
+
+export const BACKUP_EXCLUDED_TABLES = ["assistant_turns", "web_login_challenges"] as const;
+
+const BACKUP_ORDER_COLUMNS: Partial<Record<BackupTable, readonly string[]>> = {
+  user_notification_preferences: ["user_id"],
+  user_task_plans: ["user_id", "task_id"],
+  task_video_briefs: ["task_id"],
+  task_template_instances: ["task_id"],
+  browser_task_requests: ["request_id"],
+};
 
 export interface TeamBackup {
   format: "marketing-team-task-bot";
-  version: 1;
+  version: 2;
   exportedAt: string;
-  schemaThrough: "20260914090000_autostart_tasks";
+  schemaThrough: "20261206080819_browser_action_notification_intents";
   counts: Record<BackupTable, number>;
   dataSha256: string;
   tables: Record<BackupTable, BackupRow[]>;
@@ -41,11 +64,11 @@ async function readTable(table: BackupTable): Promise<BackupRow[]> {
   let expectedCount: number | null = null;
 
   for (let from = 0; ; from += PAGE_SIZE) {
-    const { data, count, error } = await client
-      .from(table)
-      .select("*", { count: "exact" })
-      .order("id", { ascending: true })
-      .range(from, from + PAGE_SIZE - 1);
+    let query = client.from(table).select("*", { count: "exact" });
+    for (const column of BACKUP_ORDER_COLUMNS[table] ?? ["id"]) {
+      query = query.order(column, { ascending: true });
+    }
+    const { data, count, error } = await query.range(from, from + PAGE_SIZE - 1);
 
     if (error || data === null || count === null) {
       throw new Error(`Backup read failed for ${table}: ${error?.code ?? "missing result"}`);
@@ -69,9 +92,9 @@ export async function createTeamBackup(): Promise<TeamBackup> {
 
   return {
     format: "marketing-team-task-bot",
-    version: 1,
+    version: 2,
     exportedAt: new Date().toISOString(),
-    schemaThrough: "20260914090000_autostart_tasks",
+    schemaThrough: "20261206080819_browser_action_notification_intents",
     counts,
     dataSha256,
     tables,

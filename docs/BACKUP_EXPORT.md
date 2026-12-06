@@ -3,12 +3,16 @@
 The Head can open **Profile → Zaxira nusxa** and either send two files to their
 private task-bot chat or download them from a regular web browser:
 
-- **JSON** contains every row of the twelve application tables in the deployed
-  `20260914090000_autostart_tasks` schema: users, user events, tasks, task
-  events, deadline/reassign requests, revisions, recurring definitions,
-  posting checklists and items, report deliveries, and reminder deliveries.
-  It preserves IDs, timestamps, and relationships. The file has a row count
-  for each table and a SHA-256 digest of its `tables` object.
+- **JSON** contains every row of the 25 durable task-system tables through
+  `20261206080819_browser_action_notification_intents`: users, tasks, events, requests,
+  revisions, recurring definitions, posting checklists, comments, notification
+  records and preferences, workflows, personal plans, checkpoints, video briefs,
+  task templates, browser task request records, and pending action notification
+  intents. It preserves IDs, timestamps,
+  and relationships. The file has a row count for each table and a SHA-256 digest
+  of its `tables` object. Private AI conversations and temporary web login
+  challenges are excluded. The older Production export format covers only its
+  first twelve tables; keep that pre-release file as a separate recovery point.
 - **CSV** is a task-only, UTF-8 Excel view with creator and assignee names.
   Potential spreadsheet formulas in text fields are escaped. It is for review,
   not for restoring the complete system.
@@ -31,9 +35,10 @@ included in this data export. Supabase Auth, Storage objects, and unrelated
 schemas are also outside its scope. It is a data recovery aid, not a substitute
 for a platform backup or point-in-time recovery.
 
-When a production migration adds an application table, extend `BACKUP_TABLES`
-in `src/server/backup/export.ts` and update the archive schema version in the
-same release. `tests/backup-schema-coverage.test.ts` fails if a migration adds a
-public table without including it in the export. Do not add an in-app import
+When a production migration adds an application table, classify it in
+`BACKUP_TABLES` or `BACKUP_EXCLUDED_TABLES` in `src/server/backup/export.ts` and
+update the archive schema version in the same release.
+`tests/backup-schema-coverage.test.ts` fails if a migration adds a public table
+without classification. Do not add an in-app import
 action; recovery should be reviewed against the exact schema and backup before
 writing to Production.

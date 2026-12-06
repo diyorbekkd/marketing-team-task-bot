@@ -32,17 +32,17 @@ describe("Head-only production backup", () => {
     for (const key of Object.keys(tableRows)) delete tableRows[key];
     failingTable = null;
 
-    from.mockImplementation((table: string) => ({
-      select: () => ({
-        order: () => ({
-          range: async (start: number, end: number) => {
-            if (failingTable === table) return { data: null, count: null, error: { code: "TEST_ERROR" } };
-            const rows = tableRows[table] ?? [];
-            return { data: rows.slice(start, end + 1), count: rows.length, error: null };
-          },
-        }),
-      }),
-    }));
+    from.mockImplementation((table: string) => {
+      const query = {
+        order: vi.fn(() => query),
+        range: async (start: number, end: number) => {
+          if (failingTable === table) return { data: null, count: null, error: { code: "TEST_ERROR" } };
+          const rows = tableRows[table] ?? [];
+          return { data: rows.slice(start, end + 1), count: rows.length, error: null };
+        },
+      };
+      return { select: () => query };
+    });
     getSupabaseAdminClient.mockReturnValue({ from });
   });
 
@@ -75,6 +75,8 @@ describe("Head-only production backup", () => {
     expect(backup.dataSha256).toMatch(/^[0-9a-f]{64}$/);
     expect(from).toHaveBeenCalledWith("deadline_change_requests");
     expect(from).toHaveBeenCalledWith("task_reminder_deliveries");
+    expect(from).toHaveBeenCalledWith("task_checkpoints");
+    expect(from).not.toHaveBeenCalledWith("assistant_turns");
   });
 
   it("never offers a partial download if any table fails", async () => {

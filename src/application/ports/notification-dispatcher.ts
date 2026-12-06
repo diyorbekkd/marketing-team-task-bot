@@ -25,6 +25,9 @@ export interface BulkAssignmentNotificationInput {
 }
 
 export type WorkflowNotificationEvent =
+  | "TASK_CREATED"
+  | "REVIEW_SUBMITTED"
+  | "TASK_STATUS_UPDATED"
   | "DEADLINE_CHANGE_REQUESTED"
   | "DEADLINE_CHANGE_APPROVED"
   | "DEADLINE_CHANGE_REJECTED"
@@ -32,7 +35,9 @@ export type WorkflowNotificationEvent =
   | "TASK_ACCEPTED"
   | "TASK_COMPLETED"
   | "REVISION_REQUESTED"
-  | "TASK_BLOCKED";
+  | "TASK_BLOCKED"
+  | "WORKFLOW_PLAN_SHARED"
+  | "WORKFLOW_STEP_ACTIVATED";
 
 export interface WorkflowNotificationInput {
   readonly event: WorkflowNotificationEvent;
@@ -41,6 +46,8 @@ export interface WorkflowNotificationInput {
   readonly recipients: readonly User[];
   readonly deadlineRequest?: DeadlineChangeRequest;
   readonly comment?: string;
+  /** Stable identity of a transactionally recorded browser action. */
+  readonly sourceIntentId?: string;
 }
 
 export type WorkflowNotificationDelivery =
@@ -75,4 +82,12 @@ export interface NotificationDispatcher {
   notifyBulkAssignment(input: BulkAssignmentNotificationInput): Promise<AssignmentNotificationResult>;
   notifyWorkflow(input: WorkflowNotificationInput): Promise<WorkflowNotificationResult>;
   notifyReminder(input: ReminderNotificationInput): Promise<ReminderNotificationResult>;
+  sendTopicMessage(input: { chatId: string; topicId: number; text: string }): Promise<void>;
+}
+
+/** Browser writes can acknowledge the durable outbox entry before Telegram delivery. */
+export interface NotificationQueue {
+  queueAssignment(input: AssignmentNotificationInput): Promise<"QUEUED" | "SKIPPED">;
+  queueWorkflow(input: WorkflowNotificationInput): Promise<void>;
+  queueShootScenario?(input: { task: Task; scenarioUrl: string; changeToken: string }): Promise<"QUEUED" | "SKIPPED">;
 }
