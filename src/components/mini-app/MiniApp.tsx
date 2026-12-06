@@ -560,6 +560,12 @@ export default function MiniApp() {
 
   // Auth on mount
   useEffect(() => {
+    const openLinkedTask = () => {
+      const taskId = new URL(window.location.href).searchParams.get("task");
+      if (taskId && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(taskId)) {
+        setSelectedTaskId(taskId);
+      }
+    };
     (async () => {
       const initData = window.Telegram?.WebApp?.initData ?? "";
 
@@ -578,6 +584,7 @@ export default function MiniApp() {
             setUsers(data.users); setUsersLoaded(true); setHomeTasks(data.tasks);
           }
           setCurrentUser(data.user);
+          openLinkedTask();
           setAuthState("authed");
           window.Telegram?.WebApp?.ready();
           window.Telegram?.WebApp?.expand();
@@ -596,6 +603,7 @@ export default function MiniApp() {
         initialDataReadyRef.current = true;
         setUsers(data.users); setUsersLoaded(true); setHomeTasks(data.tasks);
         setCurrentUser(data.user);
+        openLinkedTask();
         setAuthState("authed");
         return;
       }
@@ -605,6 +613,7 @@ export default function MiniApp() {
       const { data: session } = await apiFetch<{ user: User }>("/api/auth/me");
       if (session?.user) {
         setCurrentUser(session.user);
+        openLinkedTask();
         setAuthState("authed");
         return;
       }
@@ -1011,7 +1020,7 @@ export default function MiniApp() {
 
       <BottomNav nav={nav} onChange={setNav} showTeam={isHead} />
 
-      {showAssistant && <AssistantPanel onClose={() => setShowAssistant(false)} />}
+      {showAssistant && <AssistantPanel onClose={() => setShowAssistant(false)} onOpenTask={setSelectedTaskId} />}
 
       {selectedTaskId && (
         <TaskDetailPanel
@@ -1019,7 +1028,14 @@ export default function MiniApp() {
           taskId={selectedTaskId}
           currentUser={currentUser!}
           users={users}
-          onClose={() => setSelectedTaskId(null)}
+          onClose={() => {
+            setSelectedTaskId(null);
+            const url = new URL(window.location.href);
+            if (url.searchParams.get("task") === selectedTaskId) {
+              url.searchParams.delete("task");
+              window.history.replaceState(window.history.state, "", url);
+            }
+          }}
           onRefresh={refreshAll}
           onPlanSaved={() => setPlanningRefreshKey((value) => value + 1)}
         />

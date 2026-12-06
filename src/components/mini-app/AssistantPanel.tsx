@@ -6,14 +6,45 @@ type Turn = { id: string; userText: string; answerText: string | null; status: s
   proposal?: { summary: string } | null; proposalStatus?: string | null;
   proposalExpiresAt?: string | null; actionResult?: string | null };
 const suggestions = ["Bugun nimadan boshlay?", "Kechikayotgan ishlarimni tartibla", "Vazifamni kichik qadamlarga bo‘l"];
+const taskLinkHeading = "\n\nVazifalarni ochish:\n";
+const taskIdPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
-export function AssistantPanel({ onClose }: { onClose: () => void }) {
+function AssistantAnswer({ text, onOpenTask }: { text: string; onOpenTask: (id: string) => void }) {
+  const headingAt = text.lastIndexOf(taskLinkHeading);
+  if (headingAt < 0) return <div className="ma-assistant-reply">{text}</div>;
+  const links = text.slice(headingAt + taskLinkHeading.length).split("\n").map((line) => {
+    const match = line.match(/^(.+?) — (https?:\/\/\S+)$/);
+    if (!match) return null;
+    try {
+      const url = new URL(match[2]);
+      const id = url.searchParams.get("task");
+      return url.pathname === "/" && id && taskIdPattern.test(id)
+        ? { title: match[1], id } : null;
+    } catch { return null; }
+  });
+  if (links.some((link) => !link)) return <div className="ma-assistant-reply">{text}</div>;
+  return <div className="ma-assistant-reply">
+    {text.slice(0, headingAt)}
+    <div className="ma-assistant-task-links" aria-label="Vazifalarni ochish">
+      {links.map((link) => link && <a key={link.id} href={`/?task=${link.id}`}
+        onClick={(event) => {
+          if (event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+          event.preventDefault(); onOpenTask(link.id);
+        }}>
+        {link.title} <span aria-hidden="true">→</span>
+      </a>)}
+    </div>
+  </div>;
+}
+
+export function AssistantPanel({ onClose, onOpenTask }: { onClose: () => void; onOpenTask: (id: string) => void }) {
   const [turns, setTurns] = useState<Turn[]>([]);
   const [available, setAvailable] = useState(true);
   const [input, setInput] = useState("");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const endRef = useRef<HTMLDivElement>(null);
+  const busyRef = useRef(false);
 
   useEffect(() => {
     let mounted = true;
@@ -33,7 +64,8 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
 
   async function send(text: string) {
     const question = text.trim();
-    if (!question || busy) return;
+    if (!question || busyRef.current) return;
+    busyRef.current = true;
     const requestKey = crypto.randomUUID();
     setInput(""); setError(null); setBusy(true);
     setTurns((current) => [...current, { id: requestKey, userText: question, answerText: null, status: "PENDING" }]);
@@ -52,11 +84,12 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
       setTurns((current) => current.filter((turn) => turn.id !== requestKey));
       setInput(question);
       setError(e instanceof Error ? e.message : "Javob olinmadi. Qayta urinib ko‘ring.");
-    } finally { setBusy(false); }
+    } finally { busyRef.current = false; setBusy(false); }
   }
 
   async function confirm(turnId: string) {
-    if (busy) return;
+    if (busyRef.current) return;
+    busyRef.current = true;
     setBusy(true); setError(null);
     try {
       const res = await fetch("/api/assistant/confirm", {
@@ -70,7 +103,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
     } catch (e) {
       setError(e instanceof Error ? e.message : "Amal bajarilmadi.");
       setTurns((current) => current.map((turn) => turn.id === turnId ? { ...turn, proposalStatus: "FAILED" } : turn));
-    } finally { setBusy(false); }
+    } finally { busyRef.current = false; setBusy(false); }
   }
 
   return <div className="ma-overlay" role="dialog" aria-modal="true" aria-label="AI yordamchi" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
@@ -81,7 +114,7 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
         {!available && <div className="ma-notice warning">AI yordamchi hali serverda ulanmagan. Rahbar OpenAI API kalitini qo‘shishi kerak.</div>}
         {turns.map((turn) => <div key={turn.id} className="ma-assistant-turn">
           <div className="ma-assistant-user">{turn.userText}</div>
-          <div className="ma-assistant-reply">{turn.answerText ?? "O‘ylayapman…"}</div>
+          <AssistantAnswer text={turn.answerText ?? "O‘ylayapman…"} onOpenTask={onOpenTask} />
           {turn.actionResult && <div className="ma-assistant-reply">{turn.actionResult}</div>}
           {turn.proposal && turn.proposalStatus === "PENDING" &&
             <div className="ma-assistant-proposal">
@@ -95,7 +128,13 @@ export function AssistantPanel({ onClose }: { onClose: () => void }) {
       <form className="ma-assistant-form" onSubmit={(event) => { event.preventDefault(); void send(input); }}>
         {error && <p role="alert" className="ma-assistant-error">{error}</p>}
         <label className="ma-sr-only" htmlFor="ma-assistant-input">Yordamchiga savol</label>
-        <textarea id="ma-assistant-input" value={input} onChange={(event) => setInput(event.target.value)} placeholder="Nimaga yordam beray?" rows={2} maxLength={3000} disabled={busy || !available} />
+        <textarea id="ma-assistant-input" value={input} onChange={(event) => setInput(event.target.value)}
+          onKeyDown={(event) => {
+            if (event.key !== "Enter" || (event.shiftKey && !event.metaKey && !event.ctrlKey) || event.nativeEvent.isComposing) return;
+            event.preventDefault();
+            event.currentTarget.form?.requestSubmit();
+          }}
+          placeholder="Nimaga yordam beray?" rows={2} maxLength={3000} disabled={busy || !available} />
         <button type="submit" disabled={busy || !available || !input.trim()}>{busy ? "Kuting…" : "Yuborish"}</button>
       </form>
     </div>

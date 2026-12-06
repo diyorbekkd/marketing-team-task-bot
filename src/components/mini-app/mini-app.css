@@ -1167,6 +1167,9 @@
 .ma-assistant-turn { display: flex; flex-direction: column; gap: 8px; }
 .ma-assistant-user { align-self: flex-end; max-width: 85%; padding: 10px 14px; border-radius: 16px 16px 4px 16px; background: var(--primary); color: #fff; white-space: pre-wrap; }
 .ma-assistant-reply { align-self: flex-start; max-width: 95%; padding: 10px 14px; border-radius: 16px 16px 16px 4px; background: var(--paper); color: var(--ink); line-height: 1.5; white-space: pre-wrap; }
+.ma-assistant-task-links { display: flex; flex-direction: column; gap: 8px; margin-top: 12px; white-space: normal; }
+.ma-assistant-task-links a { display: flex; justify-content: space-between; gap: 12px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; color: var(--primary); background: var(--card); font-weight: 700; text-decoration: none; }
+.ma-assistant-task-links a:hover, .ma-assistant-task-links a:focus-visible { border-color: var(--primary); text-decoration: underline; }
 .ma-assistant-suggestions { display: flex; gap: 8px; overflow-x: auto; padding: 8px 18px; }
 .ma-assistant-suggestions button { flex: 0 0 auto; border: 1px solid var(--line); background: var(--card); color: var(--ink); padding: 8px 10px; border-radius: 999px; }
 .ma-assistant-form { border-top: 1px solid var(--line); padding: 12px 18px calc(12px + env(safe-area-inset-bottom)); display: flex; gap: 8px; flex-wrap: wrap; }

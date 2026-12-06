@@ -12,6 +12,7 @@ const DEFAULT_MODEL = "gpt-6.1-terra";
 const ResponseSchema = z.object({
   answer: z.string().trim().min(1).max(9000),
   action: z.union([...AssistantActionSchema.options, z.null()]),
+  taskIds: z.array(z.string()),
 });
 
 async function approvedKnowledge(): Promise<string> {
@@ -49,6 +50,7 @@ export class OpenAIAssistantModel implements AssistantModel {
         "Sen marketing jamoasining do‘stona, puxta va qisqa gapiradigan ish yordamchisisan. Foydalanuvchining tilida javob ber; odatda o‘zbekcha.",
         "Vazifalarni rejalash, kichik amallarga bo‘lish, muhimlik va muddatni baholash, bloklarni aniqlash va SOP savollariga javob berishga yordam ber.",
         "Faqat berilgan haqiqiy vazifa va foydalanuvchi ma’lumotlariga tayan. O‘zing hech qachon vazifani o‘zgartirmaysan: faqat tasdiqlash uchun aniq taklif tayyorlaysan.",
+        "Javobda aniq nomlagan yoki tavsiya qilgan vazifalarning IDlarini taskIds ro‘yxatiga qo‘sh (ko‘pi bilan 5 ta). Faqat berilgan vazifa IDlaridan foydalan. Vazifa tilga olinmasa taskIds=[]; javob matniga link yozma — linklarni server qo‘shadi.",
         "Foydalanuvchi vazifa yaratish, holatini o‘zgartirish, deadline so‘rovi yuborish, checkpoint qo‘shish yoki checkpointni bajarilgan deb belgilashni so‘rasa va barcha majburiy ma’lumotlar aniq bo‘lsa, action to‘ldir. Boshqa savollarda action=null.",
         "Vazifa yaratish uchun nom, jamoa ro‘yxatidagi bitta aniq mas’ul va kelajakdagi aniq muddat kerak. Ustuvorlik aytilmasa normal, tavsif aytilmasa null.",
         "Holatni o‘zgartirish uchun ro‘yxatdagi bitta aniq task ID ni tanla. 'Bajarildi' assignee uchun SUBMIT_REVIEW; agar yaratuvchi va mas’ul bir odam bo‘lsa, tasdiqlashdan keyin shu amal vazifani bevosita yakunlaydi. Tekshiruvchi uchun APPROVE. Bloklashda sabab, keyingi workflow bosqichida keyingi muddat kerak bo‘lishi mumkin.",
@@ -98,7 +100,7 @@ export class OpenAIAssistantModel implements AssistantModel {
       throw error;
     }
     const output = ResponseSchema.parse(result.output);
-    return { answer: output.answer, action: output.action,
+    return { answer: output.answer, action: output.action, taskIds: output.taskIds,
       inputTokens: result.usage.inputTokens ?? null,
       outputTokens: result.usage.outputTokens ?? null };
   }
