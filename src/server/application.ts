@@ -21,7 +21,7 @@ let assistantService: AssistantService | undefined;
 
 export function getAssistantService(): AssistantService {
   if (!assistantService) assistantService = new AssistantService(
-    new SupabaseAssistantRepository(), new OpenAIAssistantModel(), getMarketingService(),
+    new SupabaseAssistantRepository(), new OpenAIAssistantModel(), getMarketingService(), getAppConfig().appUrl,
   );
   return assistantService;
 }

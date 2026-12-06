@@ -28,6 +28,7 @@ export class AssistantService {
     private readonly repository: AssistantRepository,
     private readonly model: AssistantModel,
     private readonly marketing: MarketingService,
+    private readonly appUrl: string,
   ) {}
 
   available(): boolean { return this.model.isAvailable(); }
@@ -84,13 +85,24 @@ export class AssistantService {
       const response = await this.model.generate({ actor, question: parsed.text,
         history: priorTurns, tasks, checkpoints, users });
       const proposal = response.action ? this.prepareProposal(actor, response.action, tasks, checkpoints, users, parsed.text) : null;
-      const answer = (response.action && !proposal
+      const answerText = (response.action && !proposal
         ? response.action.kind === "ADD_CHECKPOINT"
           ? "Bu checkpointni hozir qo‘sha olmayman. Vazifa va checkpoint nomini aniq yozing; vazifa mas’uli, yaratuvchisi yoki rahbarigina band qo‘sha oladi."
           : response.action.kind === "COMPLETE_CHECKPOINT"
             ? "Bu checkpointni hozir belgilay olmayman. Vazifa va ochiq checkpoint nomini aniq yozing."
           : "Bu amalni hozir tasdiqlash uchun vazifa yoki mas’ulni aniq topolmadim yoxud ruxsat yetarli emas. Kerakli tafsilotlarni aniqlashtiring."
-        : response.answer).trim().slice(0, 9000);
+        : response.answer).trim().slice(0, parsed.source === "TELEGRAM" ? 1500 : 8000);
+      const linkedTasks = [...new Set(response.taskIds ?? [])]
+        .map((id) => tasks.find((task) => task.id === id))
+        .filter((task): task is Task => Boolean(task))
+        .slice(0, parsed.source === "TELEGRAM" ? 3 : 5);
+      const taskLinks = linkedTasks.map((task) => {
+        const url = new URL("/", this.appUrl);
+        url.searchParams.set("task", task.id);
+        return `${task.title.replace(/\s+/g, " ").slice(0, 100)} — ${url.toString()}`;
+      });
+      const answer = taskLinks.length > 0
+        ? `${answerText}\n\nVazifalarni ochish:\n${taskLinks.join("\n")}` : answerText;
       if (!answer) throw new Error("AI returned an empty answer");
       await this.repository.setProposal({ turnId: claimed.turn.id, userId: actor.id, proposal });
       await this.repository.finish({ turnId: claimed.turn.id, userId: actor.id, answer,

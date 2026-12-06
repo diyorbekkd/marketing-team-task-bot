@@ -41,7 +41,7 @@ function fixture() {
     listCheckpointsForTask: vi.fn(async () => [checkpoint]),
     completeCheckpoint: vi.fn(async () => ({ ...checkpoint, completedAt: "2026-11-23T12:00:00Z" })),
   } as unknown as MarketingService;
-  return { service: new AssistantService(repository, model, marketing), repository, model, marketing };
+  return { service: new AssistantService(repository, model, marketing, "https://tasks.example.com/"), repository, model, marketing };
 }
 
 describe("assistant authorization and cost boundary", () => {
@@ -52,6 +52,17 @@ describe("assistant authorization and cost boundary", () => {
     expect(model.generate).toHaveBeenCalledWith(expect.objectContaining({ actor, tasks: [task] }));
     expect(repository.finish).toHaveBeenCalledWith(expect.objectContaining({ answer: "Avval postni tayyorlang." }));
     expect(result.answer).toBe("Avval postni tayyorlang.");
+  });
+
+  it("links only actor-visible tasks named by the model", async () => {
+    const { service, model, repository } = fixture();
+    model.generate.mockResolvedValue({ answer: "Avval Post tayyorlashni bajaring.", action: null,
+      taskIds: [task.id, task.id, "30000000-0000-4000-8000-000000000099"],
+      inputTokens: 40, outputTokens: 20 });
+    const response = await service.respond(actor, { source: "WEB", requestKey: "web_links", text: "Qaysi vazifa muhim?" });
+    expect(response.answer).toContain(`Post tayyorlash — https://tasks.example.com/?task=${task.id}`);
+    expect(response.answer?.match(/\?task=/g)).toHaveLength(1);
+    expect(repository.finish).toHaveBeenCalledWith(expect.objectContaining({ answer: response.answer }));
   });
 
   it("reuses a completed request without another model call", async () => {

@@ -2,7 +2,7 @@
 
 ## 2026-11-23 active sprint: focus and reliable release
 
-The Head authorized the [focus and reliable release sprint](../docs/SPRINT_2026-11-23_FOCUS.md). Codex owns implementation, verification, and release preparation. The Head owns the Production AI key, ordinary employee Preview acceptance, and production-backlog decisions. The video operator's production-bot check is deferred until the Head reports its status; this is a known unknown, not a passed test. Production remains untouched. The historical fast-track plan below is retained for context.
+The Head authorized the [focus and reliable release sprint](../docs/SPRINT_2026-11-23_FOCUS.md). Production released on 2026-12-06 at commit `331907a` after a real JSON recovery rehearsal; signed-in Head/employee checks remain. The video operator's production-bot check is deferred until the Head reports its status. A small follow-up adds AI task links and keyboard submission on the Preview branch. The historical fast-track plan below is retained for context.
 
 ## Fast-track MVP vertical slice
 

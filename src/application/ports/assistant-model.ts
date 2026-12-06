@@ -12,5 +12,6 @@ export interface AssistantModel {
     checkpoints: TaskCheckpoint[];
     users: User[];
   }): Promise<{ answer: string; action: AssistantAction | null;
+    taskIds?: string[];
     inputTokens: number | null; outputTokens: number | null }>;
 }

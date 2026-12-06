@@ -25,7 +25,7 @@ describe("OpenAI API availability", () => {
 
   it("calls the direct OpenAI model without storing responses", async () => {
     vi.stubEnv("OPENAI_API_KEY", "test-key");
-    vi.mocked(generateText).mockResolvedValue({ output: { answer: "Avval postni tayyorlang.", action: null },
+    vi.mocked(generateText).mockResolvedValue({ output: { answer: "Avval postni tayyorlang.", action: null, taskIds: [] },
       usage: { inputTokens: 25, outputTokens: 8 } } as Awaited<ReturnType<typeof generateText>>);
     const actor = { id: "10000000-0000-4000-8000-000000000001", displayName: "Editor",
       role: "OPERATOR_VIDEO_EDITOR", isActive: true } as User;
@@ -42,7 +42,7 @@ describe("OpenAI API availability", () => {
 
   it("omits failed history turns rather than sending an empty assistant message", async () => {
     vi.stubEnv("OPENAI_API_KEY", "test-key");
-    vi.mocked(generateText).mockResolvedValue({ output: { answer: "Tushunarli.", action: null },
+    vi.mocked(generateText).mockResolvedValue({ output: { answer: "Tushunarli.", action: null, taskIds: [] },
       usage: { inputTokens: 25, outputTokens: 8 } } as Awaited<ReturnType<typeof generateText>>);
     const actor = { id: "10000000-0000-4000-8000-000000000001", displayName: "Editor",
       role: "OPERATOR_VIDEO_EDITOR", isActive: true } as User;
@@ -56,7 +56,7 @@ describe("OpenAI API availability", () => {
 
   it("sends an OpenAI-compatible structured output schema for all proposed actions", async () => {
     vi.stubEnv("OPENAI_API_KEY", "test-key");
-    vi.mocked(generateText).mockResolvedValue({ output: { answer: "Tushunarli.", action: null },
+    vi.mocked(generateText).mockResolvedValue({ output: { answer: "Tushunarli.", action: null, taskIds: [] },
       usage: { inputTokens: 25, outputTokens: 8 } } as Awaited<ReturnType<typeof generateText>>);
     const actor = { id: "10000000-0000-4000-8000-000000000001", displayName: "Editor",
       role: "OPERATOR_VIDEO_EDITOR", isActive: true } as User;
@@ -68,5 +68,7 @@ describe("OpenAI API availability", () => {
     expect(encoded).not.toContain('"oneOf"');
     expect(encoded).not.toContain('"const"');
     expect((json.properties?.action as { anyOf?: unknown[] })?.anyOf).toHaveLength(6);
+    expect(json.properties).toHaveProperty("taskIds");
+    expect((json.required as string[])).toContain("taskIds");
   });
 });
