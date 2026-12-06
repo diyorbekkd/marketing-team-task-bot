@@ -1199,10 +1199,6 @@ function HomeView({
   onOpenTemplates: () => void;
 }) {
   const [planningView, setPlanningView] = useState<DayPlanGroup | null>(null);
-  if (planningView) {
-    return <MyDayPanel tasks={tasks} userId={currentUserId} refreshKey={planningRefreshKey}
-      view={planningView} onOpen={setPlanningView} onBack={() => setPlanningView(null)} onSelectTask={onSelectTask} />;
-  }
   if (loading && tasks.length === 0) {
     return <div className="ma-center-inline"><div className="ma-spinner" aria-label="Yuklanmoqda" /></div>;
   }
@@ -1219,14 +1215,14 @@ function HomeView({
 
   return (
     <div className="ma-home">
-      <div className="ma-greeting">
+      {!planningView && <div className="ma-greeting">
         <h1>{tashkentGreeting()}, {firstName}</h1>
         <p className="ma-muted">{isHead ? "Jamoaning bugungi holati." : "Sizning bugungi vazifalaringiz."}</p>
-      </div>
+      </div>}
 
       {!isHead && myDay}
 
-      <div className="ma-stat-grid">
+      {!planningView && <div className="ma-stat-grid">
         {STAT_TILES.map((tile) => {
           const value = counts[tile.key as keyof typeof counts];
           const critical = isHead && HEAD_CRITICAL_TILES.has(tile.key);
@@ -1241,16 +1237,16 @@ function HomeView({
             </button>
           );
         })}
-      </div>
+      </div>}
 
       {isHead && myDay}
 
-      {isHead && <section className="ma-section ma-template-entry">
+      {!planningView && isHead && <section className="ma-section ma-template-entry">
         <div><h3>Ish jarayoni shablonlari</h3><p className="ma-muted">Tayyor bosqichlarni yarating, tahrirlang yoki arxivlang.</p></div>
         <button className="ma-btn secondary" onClick={onOpenTemplates}>Shablonlarni sozlash →</button>
       </section>}
 
-      {isHead && (
+      {!planningView && isHead && (
         <section className="ma-section">
           <div className="ma-section-head">
             <h3>Jamoa bandligi</h3>
@@ -1260,14 +1256,14 @@ function HomeView({
         </section>
       )}
 
-      <section className="ma-section">
+      {!planningView && <section className="ma-section">
         <h3>Yaqin vazifalar</h3>
         {upcoming.length === 0 ? (
           <div className="ma-empty">{isHead ? "Hozir shoshilinch vazifa yo‘q." : "Hozircha barcha ishlar nazoratda."}</div>
         ) : (
           <TaskList tasks={upcoming} users={users} onSelect={onSelectTask} />
         )}
-      </section>
+      </section>}
     </div>
   );
 }
@@ -2558,7 +2554,7 @@ function TaskDetailPanel({
             )}
 
             <TaskPlanningPanel
-              key={`${taskId}:${detail?.personalPlan?.updatedAt ?? "new"}`}
+              key={taskId}
               taskId={taskId}
               terminal={isTerminal(task.status)}
               canEditCheckpoints={isHead || isCreator || isAssignee}
