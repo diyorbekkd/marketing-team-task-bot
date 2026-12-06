@@ -60,6 +60,16 @@ Deactivating a member with open (non-terminal) tasks requires Head to explicitly
 
 ## Interfaces
 
+### Manual team-data export
+
+The Head can download a task-system data JSON export and a task-only
+Excel-compatible CSV from Profile, or request the two files in the bot's private
+chat. The server verifies the Head role before reading data. JSON includes task
+history and related task-system tables with row counts and a checksum; CSV is a
+human-readable task view. A quiet export window is needed for a consistent
+release recovery point. See [backup export](BACKUP_EXPORT.md) for scope and
+limitations.
+
 ### Browser access and daily planning
 
 The web Profile provides an explicit sign-out action that clears the browser session cookie. Telegram Mini App identity still comes from Telegram init data and does not show this web-only action. Employee Home starts with My Day, while Head Home starts with team status. The repeated Today task list is removed, and the importance matrix is available on demand below My Day.
