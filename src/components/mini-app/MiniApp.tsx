@@ -2308,6 +2308,21 @@ function ProfilePanel({
   onEditRole: () => void;
 }) {
   const canEditOwnRole = user.role !== "HEAD_OF_MARKETING";
+  const [backupSending, setBackupSending] = useState(false);
+  const [backupSent, setBackupSent] = useState(false);
+  const [backupError, setBackupError] = useState<string | null>(null);
+
+  const sendBackupToBot = async () => {
+    if (backupSending) return;
+    setBackupSending(true);
+    setBackupSent(false);
+    setBackupError(null);
+    const { error } = await apiFetch<{ sent: boolean }>("/api/backup/send", { method: "POST" });
+    setBackupSending(false);
+    if (error) setBackupError(friendlyError(error));
+    else setBackupSent(true);
+  };
+
   return (
     <div
       className="ma-overlay"
@@ -2331,6 +2346,20 @@ function ProfilePanel({
             <button className="ma-btn secondary full" onClick={onEditRole}>Edit role</button>
           ) : (
             <p className="ma-muted">Head&rsquo;s role can only be changed outside the app.</p>
+          )}
+          {user.role === "HEAD_OF_MARKETING" && (
+            <section className="ma-backup-section" aria-label="Zaxira nusxa">
+              <h3>Zaxira nusxa</h3>
+              <p className="ma-muted">To‘liq JSON nusxani xavfsiz joyda saqlang. CSV fayl vazifalarni Excel’da ko‘rish uchun.</p>
+              <button className="ma-btn primary full" onClick={sendBackupToBot} disabled={backupSending}>
+                {backupSending ? "Yuborilmoqda…" : "JSON va CSV’ni botga yuborish"}
+              </button>
+              {backupSent && <p role="status" className="ma-muted">Fayllar botning shaxsiy chatiga yuborildi. Ularni xavfsiz joyga saqlang.</p>}
+              {backupError && <div role="alert" className="ma-error-inline">{backupError}</div>}
+              <a className="ma-btn secondary full ma-backup-link" href="/api/backup?format=json">To‘liq nusxani yuklab olish · JSON</a>
+              <a className="ma-btn secondary full ma-backup-link" href="/api/backup?format=csv">Vazifalarni Excel uchun yuklab olish · CSV</a>
+              <p className="ma-muted">Yuklab olish tugmalari uchun oddiy web brauzerdan foydalaning. Fayllarda jamoa ma’lumotlari bor.</p>
+            </section>
           )}
         </div>
       </div>

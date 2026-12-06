@@ -38,6 +38,16 @@ Deactivating a member with open (non-terminal) tasks requires Head to explicitly
 
 ## Interfaces
 
+### Manual team-data export
+
+The Head can download a complete application-data JSON export and a task-only
+Excel-compatible CSV from Profile, or request the two files in the bot's private
+chat. The server verifies the Head role before reading data. JSON includes task
+history and related application tables with row counts and a checksum; CSV is a
+human-readable task view. A quiet export window is needed for a consistent
+release recovery point. See [backup export](BACKUP_EXPORT.md) for scope and
+limitations.
+
 All interfaces use the same backend, database, application services, and authorization rules.
 
 ### Marketing group
