@@ -218,7 +218,7 @@ export function TaskPlanningPanel({ taskId, terminal, canEditCheckpoints = true,
 
   return <section className="ma-section ma-planning" aria-label="Shaxsiy reja va checkpointlar">
     <h3>Reja va progress</h3>
-    <p className="ma-muted">Barchasi ixtiyoriy. Shoshilinchlik deadline’dan 48 soat oldin avtomatik taklif qilinadi.</p>
+    <p className="ma-muted">Barchasi ixtiyoriy. Matritsada sizga biriktirilgan ochiq vazifalar sanaladi. Shoshilinchlik deadline’dan 48 soat oldin avtomatik taklif qilinadi.</p>
     <div className="ma-planning-grid">
       <label>Muhimlik
         <select value={important} onChange={(event) => { setImportant(event.target.value); changePlan({ important: event.target.value }); }}>
