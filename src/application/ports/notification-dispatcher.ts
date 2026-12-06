@@ -46,6 +46,8 @@ export interface WorkflowNotificationInput {
   readonly recipients: readonly User[];
   readonly deadlineRequest?: DeadlineChangeRequest;
   readonly comment?: string;
+  /** Stable identity of a transactionally recorded browser action. */
+  readonly sourceIntentId?: string;
 }
 
 export type WorkflowNotificationDelivery =

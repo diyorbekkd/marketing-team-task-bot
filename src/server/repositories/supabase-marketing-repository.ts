@@ -17,6 +17,7 @@ import type { TaskStatus } from "@/domain/task";
 import type { ReminderType } from "@/domain/reminders";
 import { canonicalTelegramUsername } from "@/domain/telegram-username";
 import { TaskEventTypeSchema } from "@/domain/task-events";
+import { TaskActionSchema } from "@/domain/workflow";
 import { SaveTaskTemplateSchema, type TaskTemplate } from "@/domain/task-template";
 import type {
   DeadlineChangeRequest,
@@ -597,6 +598,38 @@ export class SupabaseMarketingRepository implements MarketingRepository {
       .update({ notification_queued_at: new Date().toISOString() })
       .eq("request_id", requestId).is("notification_queued_at", null);
     if (error) throwDataError(error, "Vazifa xabarlari navbatini yakunlab bo‘lmadi.");
+  }
+
+  async performBrowserTaskAction(input: Parameters<MarketingRepository["performBrowserTaskAction"]>[0]): Promise<Task> {
+    const { data, error } = await this.client.rpc("perform_browser_task_action", {
+      p_task_id: input.taskId, p_actor_id: input.actorId,
+      p_action: input.action, p_new_status: input.newStatus,
+      p_reason: input.reason ?? null, p_next_deadline: input.nextDeadline ?? null,
+      p_mode: input.mode,
+    });
+    if (error || !data) throwDataError(error, "Vazifa holatini yangilab bo‘lmadi.");
+    return mapTask(rpcRecord(data));
+  }
+
+  async listBrowserActionNotificationIntents(limit: number) {
+    const { data, error } = await this.client.from("browser_action_notification_intents")
+      .select("id,task_snapshot,actor_id,action,reason")
+      .is("queued_at", null).order("created_at").order("id").limit(limit);
+    if (error) throwDataError(error, "Vazifa amallari xabar navbatini yuklab bo‘lmadi.");
+    return (data ?? []).map((value) => {
+      const row = z.object({
+        id: z.string().uuid(), task_snapshot: z.unknown(), actor_id: z.string().uuid(),
+        action: TaskActionSchema, reason: z.string().nullable(),
+      }).parse(value);
+      return { id: row.id, task: mapTask(row.task_snapshot), actorId: row.actor_id,
+        action: row.action, reason: row.reason };
+    });
+  }
+
+  async markBrowserActionNotificationIntentQueued(id: string): Promise<void> {
+    const { error } = await this.client.from("browser_action_notification_intents")
+      .update({ queued_at: new Date().toISOString() }).eq("id", id).is("queued_at", null);
+    if (error) throwDataError(error, "Vazifa amallari xabar navbatini yakunlab bo‘lmadi.");
   }
 
   async createTaskFromTemplate(input: Parameters<MarketingRepository["createTaskFromTemplate"]>[0]): Promise<Task> {

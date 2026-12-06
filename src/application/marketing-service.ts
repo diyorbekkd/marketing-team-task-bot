@@ -1069,13 +1069,25 @@ export class MarketingService {
       throw new ApplicationError("FORBIDDEN", "Vazifani faqat Marketing rahbari qayta ocha oladi.");
     }
 
-    const transitionedTask = action.action === "COMPLETE_SELF"
+    const transitionedTask = options.deferNotifications
+      ? await this.repository.performBrowserTaskAction({
+        taskId, actorId: actor.id, action: action.action,
+        newStatus: statusForAction(action.action), reason: action.reason,
+        nextDeadline: action.nextDeadline ?? null,
+        mode: action.action === "COMPLETE_SELF" ? "SELF"
+          : action.action === "SUBMIT_REVIEW" && isNewWorkflow ? "WORKFLOW_REVIEW" : "NORMAL",
+      })
+      : action.action === "COMPLETE_SELF"
       ? await this.repository.completeSelfOwnedTask({ taskId, actorId: actor.id, nextDeadline: action.nextDeadline ?? null })
       : action.action === "SUBMIT_REVIEW" && isNewWorkflow
         ? await this.repository.submitWorkflowStepForReview({ taskId, actorId: actor.id, nextDeadline: action.nextDeadline ?? null })
         : await this.repository.transitionTask({
           taskId, actorId: actor.id, newStatus: statusForAction(action.action), reason: action.reason,
         });
+
+    if (options.deferNotifications && action.action !== "APPROVE" && action.action !== "COMPLETE_SELF") {
+      return transitionedTask;
+    }
 
     if (action.action === "ACCEPT") {
       // Browser actions also confirm the result to the actor's bot chat.
@@ -1101,12 +1113,12 @@ export class MarketingService {
         );
       }
     } else if (action.action === "APPROVE" || action.action === "COMPLETE_SELF") {
-      await this.dispatchWorkflowNotification(
-        { event: "TASK_COMPLETED", task: transitionedTask, actor },
-        [task.assigneeId, ...(options.deferNotifications ? [task.creatorId, actor.id] : [])],
-        false,
-        options.deferNotifications,
-      );
+      if (!options.deferNotifications) {
+        await this.dispatchWorkflowNotification(
+          { event: "TASK_COMPLETED", task: transitionedTask, actor },
+          [task.assigneeId], false,
+        );
+      }
       if (transitionedTask.workflowRunId) {
         try {
           const nextTask = await this.repository.advanceWorkflowRun({ completedTaskId: taskId, actorId: actor.id });

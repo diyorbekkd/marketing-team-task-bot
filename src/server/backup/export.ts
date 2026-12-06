@@ -30,6 +30,7 @@ export const BACKUP_TABLES = [
   "task_templates",
   "task_template_instances",
   "browser_task_requests",
+  "browser_action_notification_intents",
 ] as const;
 
 export type BackupTable = (typeof BACKUP_TABLES)[number];
@@ -49,7 +50,7 @@ export interface TeamBackup {
   format: "marketing-team-task-bot";
   version: 2;
   exportedAt: string;
-  schemaThrough: "20261123144158_complete_checkpoint_once";
+  schemaThrough: "20261206080819_browser_action_notification_intents";
   counts: Record<BackupTable, number>;
   dataSha256: string;
   tables: Record<BackupTable, BackupRow[]>;
@@ -93,7 +94,7 @@ export async function createTeamBackup(): Promise<TeamBackup> {
     format: "marketing-team-task-bot",
     version: 2,
     exportedAt: new Date().toISOString(),
-    schemaThrough: "20261123144158_complete_checkpoint_once",
+    schemaThrough: "20261206080819_browser_action_notification_intents",
     counts,
     dataSha256,
     tables,

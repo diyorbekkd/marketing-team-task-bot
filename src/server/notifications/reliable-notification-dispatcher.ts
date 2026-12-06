@@ -256,7 +256,9 @@ export class ReliableNotificationDispatcher implements NotificationDispatcher, R
       if (!(await this.preferences(recipient.id)).workflow) return;
       const payload = WorkflowPayloadSchema.parse({ kind: "WORKFLOW", input: { ...input, recipients: [recipient] } });
       await this.repository.enqueueNotification({
-        dedupeKey: dedupeKey("workflow", {
+        dedupeKey: input.sourceIntentId
+          ? `browser-action:${input.sourceIntentId}:${input.event}:${recipient.id}`
+          : dedupeKey("workflow", {
           event: input.event,
           taskId: input.task.id,
           taskUpdatedAt: input.event === "TASK_CREATED" ? input.task.createdAt : input.task.updatedAt,
@@ -342,9 +344,60 @@ export class NotificationRetryService {
     }
   }
 
+  private async recoverBrowserActionNotifications(limit: number): Promise<void> {
+    if (!this.queue) return;
+    const intents = await this.repository.listBrowserActionNotificationIntents(limit);
+    if (intents.length === 0) return;
+    const users = await this.repository.listUsers();
+    const byId = new Map(users.map((user) => [user.id, user]));
+    const heads = users.filter((user) => user.isActive && user.role === "HEAD_OF_MARKETING");
+
+    for (const intent of intents) {
+      try {
+        const actor = byId.get(intent.actorId);
+        if (!actor) throw new Error("Browser action actor is missing.");
+        const { task, action } = intent;
+        const mainEvent = action === "ACCEPT" ? "TASK_ACCEPTED"
+          : action === "SUBMIT_REVIEW" ? "REVIEW_REQUESTED"
+          : action === "APPROVE" || action === "COMPLETE_SELF" ? "TASK_COMPLETED"
+          : action === "REQUEST_REVISION" ? "REVISION_REQUESTED"
+          : action === "BLOCK" ? "TASK_BLOCKED" : "TASK_STATUS_UPDATED";
+        const directIds = action === "ACCEPT" ? [task.creatorId, actor.id]
+          : action === "SUBMIT_REVIEW" ? [task.creatorId]
+          : action === "APPROVE" || action === "COMPLETE_SELF" ? [task.assigneeId, task.creatorId, actor.id]
+          : action === "REQUEST_REVISION" ? [task.assigneeId, actor.id]
+          : action === "BLOCK" ? [task.creatorId, actor.id]
+          : [task.creatorId, task.assigneeId, actor.id];
+        const recipientIds = new Set(directIds);
+        if (action === "SUBMIT_REVIEW" || action === "BLOCK") {
+          for (const head of heads) recipientIds.add(head.id);
+        }
+        const recipients = [...recipientIds].map((id) => byId.get(id))
+          .filter((user): user is NonNullable<typeof user> => Boolean(user?.isActive));
+        if (recipients.length > 0) {
+          await this.queue.queueWorkflow({
+            event: mainEvent, task, actor, recipients,
+            comment: action === "BLOCK" || action === "REQUEST_REVISION" ? intent.reason ?? undefined : undefined,
+            sourceIntentId: intent.id,
+          });
+        }
+        if (action === "SUBMIT_REVIEW" && actor.id !== task.creatorId && actor.role !== "HEAD_OF_MARKETING" && actor.isActive) {
+          await this.queue.queueWorkflow({
+            event: "REVIEW_SUBMITTED", task, actor, recipients: [actor], sourceIntentId: intent.id,
+          });
+        }
+        await this.repository.markBrowserActionNotificationIntentQueued(intent.id);
+      } catch {
+        console.error(JSON.stringify({ event: "browser_action_notification_recovery_failed", taskId: intent.task.id }));
+      }
+    }
+  }
+
   async deliver(limit = 25) {
     try { await this.recoverBrowserTaskNotifications(limit); }
     catch { console.error(JSON.stringify({ event: "browser_task_notification_intent_scan_failed" })); }
+    try { await this.recoverBrowserActionNotifications(limit); }
+    catch { console.error(JSON.stringify({ event: "browser_action_notification_intent_scan_failed" })); }
     const rows = await this.repository.claimDueNotifications(limit);
     let sent = 0;
     let failed = 0;

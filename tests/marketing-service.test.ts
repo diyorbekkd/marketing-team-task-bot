@@ -104,6 +104,9 @@ function repository(overrides: Partial<MarketingRepository> = {}): MarketingRepo
     createBrowserTask: vi.fn(),
     listBrowserTasksAwaitingNotifications: vi.fn(async () => []),
     markBrowserTaskNotificationsQueued: vi.fn(async () => undefined),
+    performBrowserTaskAction: vi.fn(async (input) => task({ status: input.newStatus })),
+    listBrowserActionNotificationIntents: vi.fn(async () => []),
+    markBrowserActionNotificationIntentQueued: vi.fn(async () => undefined),
     createTaskFromTemplate: vi.fn(),
     listTaskTemplates: vi.fn(async () => []),
     saveTaskTemplateVersion: vi.fn(),
@@ -291,7 +294,7 @@ describe("MarketingService MVP permissions", () => {
     }
   });
 
-  it("queues browser approval notification without waiting for Telegram", async () => {
+  it("commits browser approval and notification intent in one repository call", async () => {
     const reviewed = task({ status: "REVIEW" });
     const repo = repository({ getTask: vi.fn(async () => reviewed) });
     const notifications = notifier();
@@ -301,20 +304,22 @@ describe("MarketingService MVP permissions", () => {
       .performTaskAction(creator, ids.task, { action: "APPROVE" }, { deferNotifications: true });
 
     expect(result.status).toBe("DONE");
-    expect(queue.queueWorkflow).toHaveBeenCalledWith(expect.objectContaining({
-      event: "TASK_COMPLETED", recipients: [assignee, creator],
+    expect(repo.performBrowserTaskAction).toHaveBeenCalledWith(expect.objectContaining({
+      action: "APPROVE", newStatus: "DONE", mode: "NORMAL",
     }));
+    expect(queue.queueWorkflow).not.toHaveBeenCalled();
     expect(notifications.notifyWorkflow).not.toHaveBeenCalled();
   });
 
-  it("confirms a browser review submission to the employee's own bot chat", async () => {
+  it("records browser review notification intent before replying", async () => {
     const repo = repository({ getTask: vi.fn(async () => task({ status: "IN_PROGRESS" })) });
     const queue = { queueAssignment: vi.fn(async () => "QUEUED" as const), queueWorkflow: vi.fn(async () => undefined) };
     await new MarketingService(repo, notifier(), queue)
       .performTaskAction(assignee, ids.task, { action: "SUBMIT_REVIEW" }, { deferNotifications: true });
-    expect(queue.queueWorkflow).toHaveBeenCalledWith(expect.objectContaining({
-      event: "REVIEW_SUBMITTED", recipients: [assignee],
+    expect(repo.performBrowserTaskAction).toHaveBeenCalledWith(expect.objectContaining({
+      action: "SUBMIT_REVIEW", newStatus: "REVIEW", mode: "NORMAL",
     }));
+    expect(queue.queueWorkflow).not.toHaveBeenCalled();
   });
 
   it("keeps personal planning scoped to the signed-in user", async () => {

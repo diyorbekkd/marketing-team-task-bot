@@ -53,6 +53,23 @@ const botLinkLoginMigration = readFileSync(
   new URL("../supabase/migrations/20261115100316_bot_deeplink_web_login.sql", import.meta.url),
   "utf8",
 );
+const browserActionIntentMigration = readFileSync(
+  new URL("../supabase/migrations/20261206080819_browser_action_notification_intents.sql", import.meta.url),
+  "utf8",
+);
+
+describe("browser action notification durability", () => {
+  it("records the action intent in the same transaction as the status transition", () => {
+    expect(browserActionIntentMigration).toContain("create function public.perform_browser_task_action(");
+    expect(browserActionIntentMigration).toContain("public.transition_task_with_events(");
+    expect(browserActionIntentMigration).toContain("public.complete_self_owned_task(");
+    expect(browserActionIntentMigration).toContain("public.submit_workflow_step_for_review(");
+    expect(browserActionIntentMigration).toContain("insert into public.browser_action_notification_intents");
+    expect(browserActionIntentMigration).toContain("alter table public.browser_action_notification_intents enable row level security");
+    expect(browserActionIntentMigration).toContain("from public, anon, authenticated");
+    expect(browserActionIntentMigration).toContain("to service_role");
+  });
+});
 
 describe("fast-track database workflow contract", () => {
   it("locks workflow rows and revalidates lifecycle transitions in the transaction", () => {

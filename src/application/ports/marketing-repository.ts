@@ -2,6 +2,7 @@ import type { TeamRole } from "@/domain/permissions";
 import type { TaskTemplate } from "@/domain/task-template";
 import type { TaskPriority, TaskStatus } from "@/domain/task";
 import type { ReminderType } from "@/domain/reminders";
+import type { TaskAction } from "@/domain/workflow";
 import type {
   DeadlineChangeRequest,
   PostingChecklist,
@@ -136,6 +137,13 @@ export interface MarketingRepository {
     requestId: string; taskId: string; actorId: string;
   }>>;
   markBrowserTaskNotificationsQueued(requestId: string): Promise<void>;
+  performBrowserTaskAction(input: { taskId: string; actorId: string; action: TaskAction;
+    newStatus: TaskStatus; reason?: string; nextDeadline?: string | null;
+    mode: "NORMAL" | "SELF" | "WORKFLOW_REVIEW" }): Promise<Task>;
+  listBrowserActionNotificationIntents(limit: number): Promise<Array<{
+    id: string; task: Task; actorId: string; action: TaskAction; reason: string | null;
+  }>>;
+  markBrowserActionNotificationIntentQueued(id: string): Promise<void>;
   createTaskFromTemplate(input: CreateTaskRecord & { templateId: string; eventOn: string; deadlineOverride: boolean }): Promise<Task>;
   listTaskTemplates(): Promise<TaskTemplate[]>;
   saveTaskTemplateVersion(input: { actorId: string; sourceTemplateId: string | null; name: string;

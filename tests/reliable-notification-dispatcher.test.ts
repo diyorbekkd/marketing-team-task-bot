@@ -44,6 +44,8 @@ function repository(overrides: Partial<MarketingRepository> = {}): MarketingRepo
     claimDueNotifications: vi.fn(async () => []),
     listBrowserTasksAwaitingNotifications: vi.fn(async () => []),
     markBrowserTaskNotificationsQueued: vi.fn(async () => undefined),
+    listBrowserActionNotificationIntents: vi.fn(async () => []),
+    markBrowserActionNotificationIntentQueued: vi.fn(async () => undefined),
     completeNotification: vi.fn(async () => undefined),
     getNotificationPreferences: vi.fn(async () => ({ assignments: true, workflow: true, reminders: true, dailyCheck: true, reports: true })),
     updateNotificationPreferences: vi.fn(async (_userId, preferences) => preferences),
@@ -89,6 +91,35 @@ describe("durable Telegram notification outbox", () => {
     expect(repo.markBrowserTaskNotificationsQueued).not.toHaveBeenCalled();
     await retry.deliver();
     expect(repo.markBrowserTaskNotificationsQueued).toHaveBeenCalledWith("90000000-0000-4000-8000-000000000001");
+  });
+
+  it("recovers a committed review action after a queue failure without duplicating recipients", async () => {
+    const id = "90000000-0000-4000-8000-000000000003";
+    let failOnce = true;
+    const enqueue = vi.fn(async (_input: Parameters<MarketingRepository["enqueueNotification"]>[0]) => {
+      void _input;
+      if (failOnce) { failOnce = false; throw new Error("Temporary database failure"); }
+      return outbox();
+    });
+    const repo = repository({
+      listBrowserActionNotificationIntents: vi.fn(async () => [{ id, task: { ...task, status: "REVIEW" as const },
+        actorId: assignee.id, action: "SUBMIT_REVIEW" as const, reason: null }]),
+      listUsers: vi.fn(async () => [creator, assignee]),
+      enqueueNotification: enqueue,
+    });
+    const inner = dispatcher();
+    const queue = new ReliableNotificationDispatcher(repo, inner);
+    const retry = new NotificationRetryService(repo, inner, queue);
+
+    await retry.deliver();
+    expect(repo.markBrowserActionNotificationIntentQueued).not.toHaveBeenCalled();
+    await retry.deliver();
+    expect(repo.markBrowserActionNotificationIntentQueued).toHaveBeenCalledWith(id);
+    const calls = enqueue.mock.calls;
+    expect(calls.map(([input]) => input.recipientUserId).sort()).toEqual([assignee.id, creator.id, creator.id].sort());
+    expect(calls.map(([input]) => input.dedupeKey).every((key) => key.startsWith(`browser-action:${id}:`))).toBe(true);
+    expect(calls[0][0].dedupeKey).toBe(calls[1][0].dedupeKey);
+    expect(inner.notifyWorkflow).not.toHaveBeenCalled();
   });
 
   it("uses the creation time for creator-confirmation deduplication", async () => {

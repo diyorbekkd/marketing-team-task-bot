@@ -3,11 +3,12 @@
 The Head can open **Profile → Zaxira nusxa** and either send two files to their
 private task-bot chat or download them from a regular web browser:
 
-- **JSON** contains every row of the 24 durable task-system tables through
-  `20261123144158_complete_checkpoint_once`: users, tasks, events, requests,
+- **JSON** contains every row of the 25 durable task-system tables through
+  `20261206080819_browser_action_notification_intents`: users, tasks, events, requests,
   revisions, recurring definitions, posting checklists, comments, notification
   records and preferences, workflows, personal plans, checkpoints, video briefs,
-  task templates, and browser task request records. It preserves IDs, timestamps,
+  task templates, browser task request records, and pending action notification
+  intents. It preserves IDs, timestamps,
   and relationships. The file has a row count for each table and a SHA-256 digest
   of its `tables` object. Private AI conversations and temporary web login
   challenges are excluded. The older Production export format covers only its

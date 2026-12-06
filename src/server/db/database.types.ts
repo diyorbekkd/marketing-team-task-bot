@@ -351,6 +351,12 @@ export interface Database {
         request_id: string; actor_id: string; request_hash: string; task_id: string | null;
         created_at: string; notification_queued_at: string | null;
       }>;
+      browser_action_notification_intents: TableDefinition<{
+        id: string; task_id: string; actor_id: string;
+        action: "ACCEPT" | "BLOCK" | "RESUME" | "SUBMIT_REVIEW" | "COMPLETE_SELF" |
+          "APPROVE" | "REQUEST_REVISION" | "CANCEL" | "REOPEN";
+        reason: string | null; task_snapshot: Json; queued_at: string | null; created_at: string;
+      }>;
       user_notification_preferences: TableDefinition<NotificationPreferencesRow>;
       workflow_templates: TableDefinition<WorkflowTemplateRow>;
       task_templates: TableDefinition<TaskTemplateRow>;
@@ -362,6 +368,10 @@ export interface Database {
     };
     Views: Record<never, never>;
     Functions: {
+      perform_browser_task_action: { Args: {
+        p_task_id: string; p_actor_id: string; p_action: string; p_new_status: string;
+        p_reason: string | null; p_next_deadline: string | null; p_mode: string;
+      }; Returns: TaskRow };
       create_browser_task_with_checkpoints: { Args: {
         p_request_id: string; p_request_hash: string; p_creator_id: string; p_assignee_id: string;
         p_title: string; p_description: string; p_priority: "high" | "normal" | "low";
