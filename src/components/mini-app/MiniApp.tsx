@@ -1211,7 +1211,14 @@ function HomeView({
   // Keep the short future list distinct from today's checkpoint/deadline view.
   const upcoming = priorityTasks(tasks.filter((t) => !isToday(t.deadline)));
   const myDay = <MyDayPanel tasks={tasks} userId={currentUserId} refreshKey={planningRefreshKey}
-    view={planningView} onOpen={setPlanningView} onBack={() => setPlanningView(null)} onSelectTask={onSelectTask} />;
+    view={planningView} onOpen={(view) => {
+      setPlanningView(view);
+      requestAnimationFrame(() => window.scrollTo(0, 0));
+    }}
+    onBack={() => {
+      setPlanningView(null);
+      requestAnimationFrame(() => document.querySelector(".ma-planning-matrix-disclosure")?.scrollIntoView());
+    }} onSelectTask={onSelectTask} />;
 
   return (
     <div className="ma-home">

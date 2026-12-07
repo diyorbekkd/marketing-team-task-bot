@@ -1,5 +1,7 @@
 # Project state
 
+- 2026-12-07 matrix scroll follow-up: The Head reported that tapping the two-item “Muhimligi belgilanmagan” card still left a blank area. The filter state is wired in Production; this follow-up scrolls to the top after the filtered list replaces the longer Home content, and returns to the matrix on Back. Production release and real-session confirmation remain pending.
+
 - 2026-12-07 matrix navigation hotfix: The importance matrix count/save fix was already in Production, but `HomeView` stored a selected matrix group while passing `view={null}` to `MyDayPanel`, so tapping any matrix card never rendered its task list. `HomeView` now passes `planningView` through, allowing the selected group and its back navigation to render. Local lint, typecheck, 327 tests, build, runtime dependency audit (0 vulnerabilities), and diff check pass; deployment verification follows. No database change.
 
 - 2026-12-07 review-action visibility fix: The Head reported no visible reject/return control on a task they created after the assignee submitted it for review. The existing `REQUEST_REVISION` workflow already authorizes creator/Head and notifies the assignee, but Mini App placed its button inside the collapsed “Qo‘shimcha ma’lumot va amallar” section. The button now appears beside “Tasdiqlash” under “Keyingi qadam”; its optional-reason form and server action are unchanged. Local lint, typecheck, 327 tests, build, runtime dependency audit (0 vulnerabilities), and diff check pass. No database migration is needed.
