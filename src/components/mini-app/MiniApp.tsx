@@ -2333,7 +2333,9 @@ function TaskDetailPanel({
     if (!isTerminal(task.status) && (isCreator || isHead)) actions.push({ label: "Bekor qilish", action: "CANCEL", variant: "danger" });
     if (isTerminal(task.status) && isHead) actions.push({ label: "Qayta ochish", action: "REOPEN" });
   }
-  const secondaryActions = actions.filter((item) => ["_block", "_revision", "CANCEL", "REOPEN"].includes(item.action));
+  // A reviewer needs both decisions together; hiding revision below the
+  // collapsed extra-actions section makes approval look like the only choice.
+  const secondaryActions = actions.filter((item) => ["_block", "CANCEL", "REOPEN"].includes(item.action));
   const mainActions = actions.filter((item) => !secondaryActions.includes(item));
 
   return (
