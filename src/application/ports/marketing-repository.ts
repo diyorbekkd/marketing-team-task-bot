@@ -145,7 +145,7 @@ export interface MarketingRepository {
   }>>;
   markBrowserActionNotificationIntentQueued(id: string): Promise<void>;
   createTaskFromTemplate(input: CreateTaskRecord & { templateId: string; eventOn: string; deadlineOverride: boolean }): Promise<Task>;
-  listTaskTemplates(): Promise<TaskTemplate[]>;
+  listTaskTemplates(actorId: string): Promise<TaskTemplate[]>;
   saveTaskTemplateVersion(input: { actorId: string; sourceTemplateId: string | null; name: string;
     deadlineOffsetDays: number; deadlineLocalTime: string; checkpoints: TaskTemplate["checkpoints"] }): Promise<string>;
   archiveTaskTemplate(input: { actorId: string; templateId: string }): Promise<boolean>;
@@ -248,8 +248,8 @@ export interface MarketingRepository {
     scheduledOccurrenceAt: string;
     nextOccurrenceAt: string | null;
   }): Promise<Task | null>;
-  listWorkflowTemplates(): Promise<WorkflowTemplate[]>;
-  archiveWorkflowTemplate(id: string): Promise<boolean>;
+  listWorkflowTemplates(actorId: string): Promise<WorkflowTemplate[]>;
+  archiveWorkflowTemplate(input: { actorId: string; templateId: string }): Promise<boolean>;
   saveWorkflowTemplateVersion(input: {
     actorId: string;
     sourceTemplateId: string | null;

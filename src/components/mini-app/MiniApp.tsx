@@ -232,6 +232,8 @@ interface WorkflowTemplate {
   name: string;
   description: string | null;
   isSystem: boolean;
+  createdBy: string | null;
+  isShared: boolean;
   steps: WorkflowTemplateStep[];
 }
 
@@ -923,7 +925,7 @@ export default function MiniApp() {
           >
             +
           </button>
-          {isHead && <button className="ma-icon-btn" onClick={() => { setOpenWorkflowInTemplates(false); setShowWorkflow(true); }} aria-label="Ish jarayonini boshlash">⚡</button>}
+          <button className="ma-icon-btn" onClick={() => { setOpenWorkflowInTemplates(false); setShowWorkflow(true); }} aria-label="Ish jarayonini boshlash">⚡</button>
           <button className="ma-icon-btn" onClick={() => setShowWorkflowPlans(true)} aria-label="Ish rejalari">☷</button>
         </div>
       </header>
@@ -1052,6 +1054,7 @@ export default function MiniApp() {
 
       {showWorkflow && currentUser && (
         <WorkflowStartPanel
+          currentUser={currentUser}
           users={users}
           initialEditor={openWorkflowInTemplates}
           onClose={() => setShowWorkflow(false)}
@@ -1211,7 +1214,11 @@ function HomeView({
   // Keep the short future list distinct from today's checkpoint/deadline view.
   const upcoming = priorityTasks(tasks.filter((t) => !isToday(t.deadline)));
   const myDay = <MyDayPanel tasks={tasks} userId={currentUserId} refreshKey={planningRefreshKey}
-    view={planningView} onOpen={setPlanningView} onBack={() => setPlanningView(null)} onSelectTask={onSelectTask} />;
+    view={planningView} onOpen={(view) => { window.scrollTo(0, 0); setPlanningView(view); }}
+    onBack={() => {
+      setPlanningView(null);
+      requestAnimationFrame(() => document.querySelector(".ma-planning-matrix-disclosure")?.scrollIntoView());
+    }} onSelectTask={onSelectTask} />;
 
   return (
     <div className="ma-home">
@@ -1241,8 +1248,8 @@ function HomeView({
 
       {isHead && myDay}
 
-      {!planningView && isHead && <section className="ma-section ma-template-entry">
-        <div><h3>Ish jarayoni shablonlari</h3><p className="ma-muted">Tayyor bosqichlarni yarating, tahrirlang yoki arxivlang.</p></div>
+      {!planningView && <section className="ma-section ma-template-entry">
+        <div><h3>Shablonlar</h3><p className="ma-muted">O‘z ish jarayoningizni yarating yoki jamoa shablonidan foydalaning.</p></div>
         <button className="ma-btn secondary" onClick={onOpenTemplates}>Shablonlarni sozlash →</button>
       </section>}
 
@@ -2821,7 +2828,8 @@ function WorkflowPlansPanel({ users, onClose, onSelectTask }: {
   </div>;
 }
 
-function WorkflowStartPanel({ users, initialEditor, onClose, onStarted }: {
+function WorkflowStartPanel({ currentUser, users, initialEditor, onClose, onStarted }: {
+  currentUser: User;
   users: User[];
   initialEditor: boolean;
   onClose: () => void;
@@ -2883,9 +2891,10 @@ function WorkflowStartPanel({ users, initialEditor, onClose, onStarted }: {
   return (
     <div className="ma-overlay" role="dialog" aria-modal="true" aria-label="Ish jarayonini boshlash" onClick={(event) => { if (event.target === event.currentTarget) onClose(); }}>
       <div className="ma-panel">
-        <div className="ma-panel-header"><button className="ma-back-btn" onClick={onClose} aria-label="Yopish">←</button><span className="ma-panel-title">Marketing ish jarayoni</span></div>
+        <div className="ma-panel-header"><button className="ma-back-btn" onClick={() => editingTemplates ? setEditingTemplates(false) : onClose()} aria-label="Ortga">←</button><span className="ma-panel-title">Marketing ish jarayoni</span></div>
         <div className="ma-panel-body">
-          {editingTemplates && <WorkflowTemplateEditor templates={templates} initialTemplateId={selectedId}
+          {editingTemplates && <WorkflowTemplateEditor templates={templates} initialTemplateId={selectedId} actorId={currentUser.id}
+            isHead={currentUser.role === "HEAD_OF_MARKETING"}
             onCancel={() => setEditingTemplates(false)} onSaved={async (id) => { await loadTemplates(id); setEditingTemplates(false); }}
             onArchived={async () => { await loadTemplates(); setEditingTemplates(false); }} />}
           {!editingTemplates && <>
@@ -2957,16 +2966,20 @@ function workflowStepDraft(step?: WorkflowTemplateStep): WorkflowStepDraft {
   };
 }
 
-function WorkflowTemplateEditor({ templates, initialTemplateId, onCancel, onSaved, onArchived }: {
+function WorkflowTemplateEditor({ templates, initialTemplateId, actorId, isHead, onCancel, onSaved, onArchived }: {
   templates: WorkflowTemplate[];
   initialTemplateId: string;
+  actorId: string;
+  isHead: boolean;
   onCancel: () => void;
   onSaved: (id: string) => Promise<void>;
   onArchived: () => Promise<void>;
 }) {
+  const canEdit = (template: WorkflowTemplate) => template.createdBy === actorId || (isHead && template.isShared);
   const initial = templates.find((template) => template.id === initialTemplateId) ?? null;
-  const [sourceId, setSourceId] = useState<string | null>(initial?.id ?? null);
-  const [name, setName] = useState(initial?.name ?? "");
+  const [sourceId, setSourceId] = useState<string | null>(initial && canEdit(initial) ? initial.id : null);
+  const [selectedOptionId, setSelectedOptionId] = useState(initial?.id ?? "");
+  const [name, setName] = useState(initial ? (canEdit(initial) ? initial.name : `${initial.name} nusxa`) : "");
   const [description, setDescription] = useState(initial?.description ?? "");
   const [steps, setSteps] = useState<WorkflowStepDraft[]>(
     () => initial?.steps.map(workflowStepDraft) ?? [workflowStepDraft()],
@@ -2976,7 +2989,9 @@ function WorkflowTemplateEditor({ templates, initialTemplateId, onCancel, onSave
   const [confirmArchive, setConfirmArchive] = useState(false);
 
   const choose = (template: WorkflowTemplate) => {
-    setSourceId(template.id); setName(template.name); setDescription(template.description ?? "");
+    setSourceId(canEdit(template) ? template.id : null);
+    setSelectedOptionId(template.id);
+    setName(canEdit(template) ? template.name : `${template.name} nusxa`); setDescription(template.description ?? "");
     setSteps(template.steps.map(workflowStepDraft)); setError(null); setConfirmArchive(false);
   };
   const updateStep = (key: string, patch: Partial<WorkflowStepDraft>) => {
@@ -3028,19 +3043,19 @@ function WorkflowTemplateEditor({ templates, initialTemplateId, onCancel, onSave
     <p className="ma-muted">Faqat yangi ish jarayonlari yangilangan shablondan foydalanadi. Boshlangan jarayonlarning bosqichlari saqlanadi.</p>
     <p className="ma-muted">Taxminiy vaqt rejalash uchun. Vazifa muddati alohida belgilanadi.</p>
     {templates.length > 0 && <><label htmlFor="template-to-edit">Tahrirlash uchun shablon</label>
-      <select id="template-to-edit" value={sourceId ?? ""} onChange={(event) => {
+      <select id="template-to-edit" value={selectedOptionId} onChange={(event) => {
         const template = templates.find((item) => item.id === event.target.value);
         if (template) choose(template);
       }}>
         <option value="" disabled>Yangi shablon</option>
-        {templates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+        {templates.map((template) => <option key={template.id} value={template.id}>{template.name} · {template.isShared ? "Jamoa" : "Mening"}</option>)}
       </select></>}
     <div className="ma-workflow-editor-actions">
       <button className="ma-btn secondary" onClick={() => {
-        setSourceId(null); setName(""); setDescription(""); setSteps([workflowStepDraft()]); setError(null); setConfirmArchive(false);
+        setSourceId(null); setSelectedOptionId(""); setName(""); setDescription(""); setSteps([workflowStepDraft()]); setError(null); setConfirmArchive(false);
       }}>+ Yangi shablon</button>
       {sourceId && <button className="ma-btn secondary" onClick={() => {
-        setSourceId(null); setName(`${name} nusxa`); setError(null); setConfirmArchive(false);
+        setSourceId(null); setSelectedOptionId(""); setName(`${name} nusxa`); setError(null); setConfirmArchive(false);
       }}>Nusxa olish</button>}
       {sourceId && <button className="ma-btn warn" disabled={pending} onClick={() => setConfirmArchive(true)}>Arxivlash</button>}
     </div>
@@ -3351,7 +3366,8 @@ function QuickAddPanel({
           <span className="ma-panel-title">{showTemplateManager ? "Shablonlarni sozlash" : "Yangi vazifa"}</span>
         </div>
         <div className="ma-panel-body">
-          {showTemplateManager ? <TaskTemplateManager templates={templates}
+          {showTemplateManager ? <TaskTemplateManager templates={templates} actorId={currentUser.id}
+            isHead={currentUser.role === "HEAD_OF_MARKETING"}
             onSaved={() => { void loadTemplates(); }} /> : <>
           <div className="ma-form-group">
             <label htmlFor="qa-template">Checkpointli shablon</label>
@@ -3362,13 +3378,13 @@ function QuickAddPanel({
               if (chosen && !title) setTitle(chosen.name);
             }}>
               <option value="">Shablonsiz</option>
-              {templates.map((template) => <option key={template.id} value={template.id}>{template.name}</option>)}
+              {templates.map((template) => <option key={template.id} value={template.id}>{template.name} · {template.isShared ? "Jamoa" : "Mening"}</option>)}
             </select>
             {templatesError && <div className="ma-error-inline" role="alert">
               <span>{templatesError}</span>
               <button type="button" className="ma-link-btn" onClick={() => { void loadTemplates(); }}>Qayta urinish</button>
             </div>}
-            {currentUser.role === "HEAD_OF_MARKETING" && <button type="button" className="ma-link-btn" onClick={() => setShowTemplateManager(true)}>Shablonlarni sozlash →</button>}
+            <button type="button" className="ma-link-btn" onClick={() => setShowTemplateManager(true)}>Shablonlarni sozlash →</button>
           </div>
           {selectedTemplate && <div className="ma-form-group">
             <label htmlFor="qa-event-on">Tadbir sanasi *</label>

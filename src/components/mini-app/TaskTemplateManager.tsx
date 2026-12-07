@@ -12,8 +12,8 @@ const webinarRows: Row[] = [
   { title: "YouTube’ga yuklash", offsetDays: 1, localTime: "18:00" },
 ];
 
-export function TaskTemplateManager({ templates, onSaved }: {
-  templates: TaskTemplate[]; onSaved: () => void;
+export function TaskTemplateManager({ templates, actorId, isHead, onSaved }: {
+  templates: TaskTemplate[]; actorId: string; isHead: boolean; onSaved: () => void;
 }) {
   const [sourceId, setSourceId] = useState<string | null>(null);
   const [name, setName] = useState("Webinar");
@@ -23,7 +23,9 @@ export function TaskTemplateManager({ templates, onSaved }: {
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const choose = (template: TaskTemplate) => {
-    setSourceId(template.id); setName(template.name);
+    const canEdit = template.createdBy === actorId || (isHead && template.isShared);
+    setSourceId(canEdit ? template.id : null);
+    setName(canEdit ? template.name : `${template.name} nusxa`);
     setDeadlineOffsetDays(template.deadlineOffsetDays);
     setDeadlineLocalTime(template.deadlineLocalTime);
     setRows(template.checkpoints.map((item) => ({ ...item })));
@@ -70,7 +72,8 @@ export function TaskTemplateManager({ templates, onSaved }: {
         setDeadlineLocalTime("18:00"); setRows(webinarRows); setError(null);
       }}>+ Yangi shablon</button>
       {templates.map((template) => <button type="button" className="ma-btn secondary" key={template.id}
-        onClick={() => choose(template)}>{template.name}</button>)}
+        onClick={() => choose(template)}>{template.name} · {template.isShared ? "Jamoa" : "Mening"}
+        {template.createdBy !== actorId && !(isHead && template.isShared) ? " (nusxa olish)" : ""}</button>)}
     </div>
     <label className="ma-form-group">Shablon nomi<input maxLength={120} value={name} onChange={(event) => setName(event.target.value)} /></label>
     <div className="ma-template-row">

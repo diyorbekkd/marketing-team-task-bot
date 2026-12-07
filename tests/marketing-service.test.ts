@@ -762,15 +762,24 @@ describe("MarketingService MVP permissions", () => {
     expect(queue.queueAssignment).not.toHaveBeenCalled();
   });
 
-  it("limits task template edits and event date changes to their permitted actors", async () => {
-    const repo = repository({ saveTaskTemplateVersion: vi.fn(async () => "91000000-0000-4000-8000-000000000001") });
+  it("lets a member save their own task template but not edit someone else's", async () => {
+    const templateId = "91000000-0000-4000-8000-000000000001";
+    const repo = repository({
+      saveTaskTemplateVersion: vi.fn(async () => templateId),
+      listTaskTemplates: vi.fn(async () => [{ id: templateId, sourceTemplateId: null, name: "Webinar",
+        deadlineOffsetDays: 1, deadlineLocalTime: "18:00", checkpoints: [{ title: "E’lon qilish", offsetDays: -2, localTime: "18:00" }],
+        createdBy: assignee.id, isShared: false }]),
+    });
     const service = new MarketingService(repo, notifier());
     const input = { sourceTemplateId: null, name: "Webinar", deadlineOffsetDays: 1,
       checkpoints: [{ title: "E’lon qilish", offsetDays: -2 }] };
-    await expect(service.saveTaskTemplate(assignee, input)).rejects.toMatchObject({ code: "FORBIDDEN" });
+    await service.saveTaskTemplate(assignee, input);
+    await service.saveTaskTemplate(assignee, { ...input, sourceTemplateId: templateId });
+    await expect(service.saveTaskTemplate(unrelated, { ...input, sourceTemplateId: templateId }))
+      .rejects.toMatchObject({ code: "FORBIDDEN" });
     await service.saveTaskTemplate(head, input);
     expect(repo.saveTaskTemplateVersion).toHaveBeenCalledWith(expect.objectContaining({
-      actorId: head.id, deadlineLocalTime: "18:00", checkpoints: [{ title: "E’lon qilish", offsetDays: -2, localTime: "18:00" }],
+      actorId: assignee.id, deadlineLocalTime: "18:00", checkpoints: [{ title: "E’lon qilish", offsetDays: -2, localTime: "18:00" }],
     }));
     await expect(service.rebaseTaskTemplateEvent(assignee, ids.task, { eventOn: "2099-11-12" }))
       .rejects.toMatchObject({ code: "FORBIDDEN" });
@@ -1513,43 +1522,46 @@ describe("MarketingService MVP permissions", () => {
         .rejects.toMatchObject({ code: "FORBIDDEN" });
     });
 
-    it("lets only active Head archive an active template", async () => {
+    it("archives a member's own workflow template through the actor-scoped repository", async () => {
       const repo = repository();
       const service = new MarketingService(repo, notifier());
       const id = "91000000-0000-4000-8000-000000000001";
-      await expect(service.archiveWorkflowTemplate(assignee, id)).rejects.toMatchObject({ code: "FORBIDDEN" });
-      expect(repo.archiveWorkflowTemplate).not.toHaveBeenCalled();
+      await expect(service.archiveWorkflowTemplate(assignee, id)).resolves.toEqual({ ok: true });
       await expect(service.archiveWorkflowTemplate(head, "bad-id")).rejects.toThrow();
       await expect(service.archiveWorkflowTemplate(head, id)).resolves.toEqual({ ok: true });
-      expect(repo.archiveWorkflowTemplate).toHaveBeenCalledWith(id);
+      expect(repo.archiveWorkflowTemplate).toHaveBeenCalledWith({ actorId: assignee.id, templateId: id });
       vi.mocked(repo.archiveWorkflowTemplate).mockResolvedValueOnce(false);
       await expect(service.archiveWorkflowTemplate(head, id)).rejects.toMatchObject({ code: "NOT_FOUND" });
     });
 
-    it("lets Head save a new template version but rejects employees and invalid steps", async () => {
-      const repo = repository();
+    it("lets members create workflow templates and rejects edits to another member's private template", async () => {
+      const id = "91000000-0000-4000-8000-000000000001";
+      const repo = repository({ listWorkflowTemplates: vi.fn(async () => [{ id, slug: "private", name: "Reels",
+        description: null, isActive: true, isSystem: false, createdBy: assignee.id, isShared: false, steps: [] }]) });
       const service = new MarketingService(repo, notifier());
       const input = {
         sourceTemplateId: "91000000-0000-4000-8000-000000000001",
         name: "Reels yangilangan", description: null,
         steps: [{ title: "Ssenariy", description: null, assigneeRole: "CONTENT_MARKETER", priority: "normal", estimatedMinutes: 90, checkpointTitles: ["Matn tayyor"] }],
       };
-      await expect(service.saveWorkflowTemplate(assignee, input)).rejects.toMatchObject({ code: "FORBIDDEN" });
-      expect(repo.saveWorkflowTemplateVersion).not.toHaveBeenCalled();
+      await service.saveWorkflowTemplate(assignee, { ...input, sourceTemplateId: null });
+      await service.saveWorkflowTemplate(assignee, input);
+      await expect(service.saveWorkflowTemplate(unrelated, input)).rejects.toMatchObject({ code: "FORBIDDEN" });
       await expect(service.saveWorkflowTemplate(head, { ...input, steps: [] })).rejects.toThrow();
-      await expect(service.saveWorkflowTemplate(head, input)).resolves.toMatchObject({ id: expect.any(String) });
+      await expect(service.saveWorkflowTemplate(head, input)).rejects.toMatchObject({ code: "FORBIDDEN" });
       expect(repo.saveWorkflowTemplateVersion).toHaveBeenCalledWith(expect.objectContaining({
-        actorId: head.id, sourceTemplateId: input.sourceTemplateId,
+        actorId: assignee.id, sourceTemplateId: input.sourceTemplateId,
         steps: [{ ...input.steps[0], videoKind: null }],
       }));
     });
 
-    it("allows only Head to start a reusable workflow and notifies its first assignee", async () => {
+    it("allows a member to start a visible workflow and notifies its first assignee", async () => {
       const firstTask = task({ workflowRunId: "90000000-0000-4000-8000-000000000001", workflowStepId: "90000000-0000-4000-8000-000000000002" });
       const stepId = "90000000-0000-4000-8000-000000000002";
       const repo = repository({ startWorkflowRun: vi.fn(async () => firstTask), listWorkflowTemplates: vi.fn(async () => [{
         id: "91000000-0000-4000-8000-000000000001", slug: "reels", name: "Reels", description: null,
-        isActive: true, isSystem: true, steps: [{ id: stepId, templateId: "91000000-0000-4000-8000-000000000001",
+        isActive: true, isSystem: true, createdBy: null, isShared: true,
+        steps: [{ id: stepId, templateId: "91000000-0000-4000-8000-000000000001",
           position: 1, title: "Ssenariy", description: null, assigneeRole: "CONTENT_MARKETER" as const, priority: "normal" as const,
           dueAfterHours: 24, estimatedMinutes: 90, checkpointTitles: [] }],
       }]) });
@@ -1558,8 +1570,9 @@ describe("MarketingService MVP permissions", () => {
       const input = { templateId: "91000000-0000-4000-8000-000000000001", subject: "Yangi filial",
         firstDeadline: "2099-09-08T14:00:00.000Z", stepAssignments: { [stepId]: { ownerId: assignee.id, participantIds: [creator.id] } } };
 
-      await expect(service.startWorkflow(creator, input)).rejects.toMatchObject({ code: "FORBIDDEN" });
+      await expect(service.startWorkflow(creator, input)).resolves.toMatchObject({ task: firstTask });
       await expect(service.startWorkflow(head, input)).resolves.toMatchObject({ task: firstTask });
+      expect(repo.startWorkflowRun).toHaveBeenCalledWith(expect.objectContaining({ actorId: creator.id, subject: "Yangi filial" }));
       expect(repo.startWorkflowRun).toHaveBeenCalledWith(expect.objectContaining({ actorId: head.id, subject: "Yangi filial" }));
       expect(notifications.notifyAssignment).toHaveBeenCalledWith(expect.objectContaining({ task: firstTask, assignee }));
     });
@@ -1762,7 +1775,8 @@ describe("MarketingService MVP permissions", () => {
       const templateId = "91000000-0000-4000-8000-000000000044";
       const repo = repository({ listWorkflowTemplates: vi.fn(async () => [{
         id: templateId, slug: "video-test", name: "Video", description: null,
-        isActive: true, isSystem: false, steps: [{ id: stepId, templateId, position: 1,
+        isActive: true, isSystem: false, createdBy: head.id, isShared: true,
+        steps: [{ id: stepId, templateId, position: 1,
           title: "Syomka", description: null, assigneeRole: "OPERATOR_VIDEO_EDITOR" as const,
           priority: "normal" as const, dueAfterHours: 24, estimatedMinutes: 90,
           checkpointTitles: [], videoKind: "SHOOT" as const }],
