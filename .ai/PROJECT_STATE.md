@@ -1,5 +1,10 @@
 # Project state
 
+## 2026-12-12 production release: default new-task deadline time
+
+- PR #11 merged into `fast-track/mvp` as `2e1745260c28545b26cff790fa3c2884211403ff`. Quick Add now shows 18:00 as the editable time before a date is selected; selecting only the date creates a complete deadline. Checkpoint templates keep their configured deadline time unless manually overridden. No database migration or data changes.
+- Local lint, typecheck, 327 tests, production build, diff check, and runtime dependency audit passed. GitHub verification and Vercel Preview checks passed. Vercel Production deployment `dpl_BucMfPPbyBoxSRRda7A4toNpF96c` is READY and aliased to `marketing-team-task-bot.vercel.app`; `/` and `/api/health` return 200. Authenticated task creation click-through remains for the Head to verify.
+
 ## 2026-12-12 production release: personal templates
 
 - The Head supplied `marketing-team-20261212T132030Z.json` as the recovery point. Its version-2 application-data SHA-256 verified; all 25 included table counts matched Production immediately before migration, including 269 tasks and 1,520 task events. This is an application-data export, not a full PostgreSQL dump or a restore-tested backup.
