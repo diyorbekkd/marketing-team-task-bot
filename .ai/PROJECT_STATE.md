@@ -1,5 +1,11 @@
 # Project state
 
+## 2026-12-12 production release: personal templates
+
+- The Head supplied `marketing-team-20261212T132030Z.json` as the recovery point. Its version-2 application-data SHA-256 verified; all 25 included table counts matched Production immediately before migration, including 269 tasks and 1,520 task events. This is an application-data export, not a full PostgreSQL dump or a restore-tested backup.
+- Supabase Production project `cbjcclefgxrdyjwkjcpq` applied `personal_templates` as migration version `20261212132339`. It added `is_shared` to the two template tables and updated actor-scoped template functions. Existing 2 task-template rows and 7 workflow-template rows remained shared. Task and event counts stayed 269 and 1,520 after migration and deployment. `authenticated` still cannot call the save functions directly.
+- PR #8 merged as `1ec17cfcf1147ad0678b8970836b0d96882b6e98`. Vercel Production deployment `dpl_5ohjLr78gjAgrPrKLfr153rQGhxY` is READY and aliased to `marketing-team-task-bot.vercel.app`; `/` and `/api/health` return 200, while unauthenticated template APIs return 401. The merged PR passed GitHub verification and Vercel Preview checks. Staging rollback-only SQL had confirmed private employee template creation, denial of cross-member edits, and owner archive for both template types. Real signed-in employee UI verification remains pending.
+
 ## 2026-12-07 matrix and personal templates
 
 - The importance-matrix card navigation fix (`HomeView` now passes `planningView` to `MyDayPanel`) was merged into `fast-track/mvp` as `8afbfaafb522810b43a9cbaaceedf3f8c1d0c049` and deployed to Production (`dpl_DzZf1Mze3GwFQLXyC5CRrmH7zskz`, health 200). Awaiting the Head's real-session confirmation that a quadrant opens the filtered list.
