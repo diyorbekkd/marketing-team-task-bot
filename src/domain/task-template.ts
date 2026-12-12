@@ -14,7 +14,9 @@ export const SaveTaskTemplateSchema = z.object({
   checkpoints: z.array(TemplateCheckpointSchema).min(1).max(50),
 }).strict();
 
-export type TaskTemplate = z.infer<typeof SaveTaskTemplateSchema> & { id: string };
+export type TaskTemplate = z.infer<typeof SaveTaskTemplateSchema> & {
+  id: string; createdBy: string; isShared: boolean;
+};
 
 /** Calendar-day arithmetic on a Tashkent date, including month/year rollover. */
 export function templateDueAt(eventOn: string, offsetDays: number, localTime = "18:00"): string {

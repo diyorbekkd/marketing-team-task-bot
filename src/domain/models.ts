@@ -171,6 +171,8 @@ export const WorkflowTemplateSchema = z.object({
   description: z.string().nullable(),
   isActive: z.boolean(),
   isSystem: z.boolean(),
+  createdBy: z.string().uuid().nullable(),
+  isShared: z.boolean(),
   steps: z.array(WorkflowTemplateStepSchema),
 });
 

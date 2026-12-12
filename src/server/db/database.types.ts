@@ -57,6 +57,7 @@ type WorkflowTemplateRow = {
   is_active: boolean;
   is_system: boolean;
   created_by: string | null;
+  is_shared: boolean;
   created_at: string;
   updated_at: string;
 }
@@ -64,7 +65,7 @@ type WorkflowTemplateRow = {
 type TaskTemplateRow = {
   id: string; replaces_id: string | null; name: string;
   deadline_offset_days: number; deadline_local_time: string;
-  checkpoints: Json; is_active: boolean; created_by: string; created_at: string;
+  checkpoints: Json; is_active: boolean; created_by: string; is_shared: boolean; created_at: string;
 }
 
 type TaskTemplateInstanceRow = {
@@ -388,6 +389,7 @@ export interface Database {
       save_task_template_version: { Args: { p_actor_id: string; p_source_template_id: string | null;
         p_name: string; p_deadline_offset_days: number; p_deadline_local_time: string; p_checkpoints: Json }; Returns: string };
       archive_task_template: { Args: { p_actor_id: string; p_template_id: string }; Returns: boolean };
+      archive_workflow_template: { Args: { p_actor_id: string; p_template_id: string }; Returns: boolean };
       create_task_from_template: { Args: { p_creator_id: string; p_assignee_id: string;
         p_template_id: string; p_event_on: string; p_title: string; p_description: string;
         p_priority: "high" | "normal" | "low"; p_deadline_override: string | null }; Returns: TaskRow };

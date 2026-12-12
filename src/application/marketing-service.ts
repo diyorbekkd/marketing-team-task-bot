@@ -1190,26 +1190,28 @@ export class MarketingService {
 
   listWorkflowTemplates(actor: User) {
     if (!actor.isActive) throw new ApplicationError("UNAUTHENTICATED", "Aktiv jamoa a’zosi bo‘lishingiz kerak.");
-    return this.repository.listWorkflowTemplates();
+    return this.repository.listWorkflowTemplates(actor.id);
   }
 
   listTaskTemplates(actor: User) {
     if (!actor.isActive) throw new ApplicationError("UNAUTHENTICATED", "Aktiv jamoa a’zosi bo‘lishingiz kerak.");
-    return this.repository.listTaskTemplates();
+    return this.repository.listTaskTemplates(actor.id);
   }
 
   async saveTaskTemplate(actor: User, input: unknown) {
-    if (!actor.isActive || !isHead(actorFromUser(actor))) {
-      throw new ApplicationError("FORBIDDEN", "Shablonni faqat Marketing rahbari sozlay oladi.");
-    }
+    if (!actor.isActive) throw new ApplicationError("UNAUTHENTICATED", "Aktiv jamoa a’zosi bo‘lishingiz kerak.");
     const parsed = SaveTaskTemplateSchema.parse(input);
+    if (parsed.sourceTemplateId) {
+      const source = (await this.repository.listTaskTemplates(actor.id)).find((item) => item.id === parsed.sourceTemplateId);
+      if (!source || (source.createdBy !== actor.id && !(isHead(actorFromUser(actor)) && source.isShared))) {
+        throw new ApplicationError("FORBIDDEN", "Faqat o‘zingizning shabloningizni tahrirlashingiz mumkin.");
+      }
+    }
     return { id: await this.repository.saveTaskTemplateVersion({ actorId: actor.id, ...parsed }) };
   }
 
   async archiveTaskTemplate(actor: User, id: string) {
-    if (!actor.isActive || !isHead(actorFromUser(actor))) {
-      throw new ApplicationError("FORBIDDEN", "Shablonni faqat Marketing rahbari arxivlay oladi.");
-    }
+    if (!actor.isActive) throw new ApplicationError("UNAUTHENTICATED", "Aktiv jamoa a’zosi bo‘lishingiz kerak.");
     if (!await this.repository.archiveTaskTemplate({ actorId: actor.id, templateId: z.string().uuid().parse(id) })) {
       throw new ApplicationError("NOT_FOUND", "Faol shablon topilmadi.");
     }
@@ -1227,34 +1229,34 @@ export class MarketingService {
   }
 
   async archiveWorkflowTemplate(actor: User, id: string) {
-    if (!actor.isActive || !isHead(actorFromUser(actor))) {
-      throw new ApplicationError("FORBIDDEN", "Shablonni faqat Marketing rahbari arxivlay oladi.");
-    }
+    if (!actor.isActive) throw new ApplicationError("UNAUTHENTICATED", "Aktiv jamoa a’zosi bo‘lishingiz kerak.");
     const templateId = z.string().uuid().parse(id);
-    if (!await this.repository.archiveWorkflowTemplate(templateId)) {
+    if (!await this.repository.archiveWorkflowTemplate({ actorId: actor.id, templateId })) {
       throw new ApplicationError("NOT_FOUND", "Faol shablon topilmadi.");
     }
     return { ok: true };
   }
 
   async saveWorkflowTemplate(actor: User, input: unknown) {
-    if (!actor.isActive || !isHead(actorFromUser(actor))) {
-      throw new ApplicationError("FORBIDDEN", "Shablonni faqat Marketing rahbari sozlay oladi.");
-    }
+    if (!actor.isActive) throw new ApplicationError("UNAUTHENTICATED", "Aktiv jamoa a’zosi bo‘lishingiz kerak.");
     const parsed = SaveWorkflowTemplateInputSchema.parse(input);
+    if (parsed.sourceTemplateId) {
+      const source = (await this.repository.listWorkflowTemplates(actor.id)).find((item) => item.id === parsed.sourceTemplateId);
+      if (!source || (source.createdBy !== actor.id && !(isHead(actorFromUser(actor)) && source.isShared))) {
+        throw new ApplicationError("FORBIDDEN", "Faqat o‘zingizning shabloningizni tahrirlashingiz mumkin.");
+      }
+    }
     const id = await this.repository.saveWorkflowTemplateVersion({ actorId: actor.id, ...parsed });
     return { id };
   }
 
   async startWorkflow(actor: User, input: unknown) {
-    if (!isHead(actorFromUser(actor))) {
-      throw new ApplicationError("FORBIDDEN", "Workflow’ni faqat Marketing rahbari boshlashi mumkin.");
-    }
+    if (!actor.isActive) throw new ApplicationError("UNAUTHENTICATED", "Aktiv jamoa a’zosi bo‘lishingiz kerak.");
     const parsed = StartWorkflowInputSchema.parse(input);
     if (Date.parse(parsed.firstDeadline) <= Date.now()) {
       throw new ApplicationError("INVALID_INPUT", "Birinchi bosqich muddati kelajakda bo‘lishi kerak.");
     }
-    const template = (await this.repository.listWorkflowTemplates()).find((item) => item.id === parsed.templateId);
+    const template = (await this.repository.listWorkflowTemplates(actor.id)).find((item) => item.id === parsed.templateId);
     if (!template || template.steps.length !== Object.keys(parsed.stepAssignments).length ||
       template.steps.some((step) => !parsed.stepAssignments[step.id]?.ownerId)) {
       throw new ApplicationError("INVALID_INPUT", "Har bir bosqich uchun mas’ulni tanlang.");

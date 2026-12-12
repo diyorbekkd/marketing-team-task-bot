@@ -143,7 +143,7 @@ const NotificationPreferencesRowSchema = z.object({
 
 const WorkflowTemplateRowSchema = z.object({
   id: z.string().uuid(), slug: z.string(), name: z.string(), description: z.string().nullable(),
-  is_active: z.boolean(), is_system: z.boolean(),
+  is_active: z.boolean(), is_system: z.boolean(), created_by: z.string().uuid().nullable(), is_shared: z.boolean(),
 });
 
 const WorkflowTemplateStepRowSchema = z.object({
@@ -374,6 +374,8 @@ function mapWorkflowTemplate(input: unknown, rawSteps: unknown[]): WorkflowTempl
     description: row.description,
     isActive: row.is_active,
     isSystem: row.is_system,
+    createdBy: row.created_by,
+    isShared: row.is_shared,
     steps,
   };
 }
@@ -643,10 +645,12 @@ export class SupabaseMarketingRepository implements MarketingRepository {
     return mapTask(rpcRecord(data));
   }
 
-  async listTaskTemplates(): Promise<TaskTemplate[]> {
-    const { data, error } = await this.client.from("task_templates").select("*").eq("is_active", true).order("name");
+  async listTaskTemplates(actorId: string): Promise<TaskTemplate[]> {
+    const { data, error } = await this.client.from("task_templates").select("*").eq("is_active", true)
+      .or(`created_by.eq.${actorId},is_shared.eq.true`).order("name");
     if (error) throwDataError(error, "Vazifa shablonlarini yuklab bo‘lmadi.");
-    return (data ?? []).map((row) => ({ id: row.id, ...SaveTaskTemplateSchema.parse({
+    return (data ?? []).map((row) => ({ id: row.id, createdBy: z.string().uuid().parse(row.created_by),
+      isShared: z.boolean().parse(row.is_shared), ...SaveTaskTemplateSchema.parse({
       sourceTemplateId: row.replaces_id, name: row.name, deadlineOffsetDays: row.deadline_offset_days,
       deadlineLocalTime: row.deadline_local_time.slice(0, 5), checkpoints: row.checkpoints,
     }) }));
@@ -1164,9 +1168,9 @@ export class SupabaseMarketingRepository implements MarketingRepository {
     return record ? mapTask(record) : null;
   }
 
-  async listWorkflowTemplates(): Promise<WorkflowTemplate[]> {
+  async listWorkflowTemplates(actorId: string): Promise<WorkflowTemplate[]> {
     const { data: templates, error: templatesError } = await this.client.from("workflow_templates")
-      .select("*").eq("is_active", true).order("name");
+      .select("*").eq("is_active", true).or(`created_by.eq.${actorId},is_shared.eq.true`).order("name");
     if (templatesError) throwDataError(templatesError, "Ish jarayoni shablonlarini yuklab bo‘lmadi.");
     if (!templates?.length) return [];
     const { data: steps, error: stepsError } = await this.client.from("workflow_template_steps")
@@ -1175,12 +1179,12 @@ export class SupabaseMarketingRepository implements MarketingRepository {
     return (templates ?? []).map((template) => mapWorkflowTemplate(template, steps ?? []));
   }
 
-  async archiveWorkflowTemplate(id: string): Promise<boolean> {
-    const { data, error } = await this.client.from("workflow_templates")
-      .update({ is_active: false }).eq("id", id).eq("is_active", true)
-      .select("id").maybeSingle();
+  async archiveWorkflowTemplate(input: { actorId: string; templateId: string }): Promise<boolean> {
+    const { data, error } = await this.client.rpc("archive_workflow_template", {
+      p_actor_id: input.actorId, p_template_id: input.templateId,
+    });
     if (error) throwDataError(error, "Shablonni arxivlab bo‘lmadi.");
-    return data !== null;
+    return data ?? false;
   }
 
   async saveWorkflowTemplateVersion(input: Parameters<MarketingRepository["saveWorkflowTemplateVersion"]>[0]): Promise<string> {
