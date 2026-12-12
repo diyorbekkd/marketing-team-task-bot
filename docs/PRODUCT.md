@@ -110,7 +110,7 @@ A private message to the bot supports the exact same task-creation format as the
 
 The Mini App includes Home, Tasks, Team, Calendar, and Reports. It provides task lists and details, quick add, Kanban, factual workload counts, overdue/blocked/review queues, day/week/month calendar, server-side filters and search, reports, and activity history. Employees can switch between tasks assigned to them and tasks they created; Head can additionally inspect the team-wide scope.
 
-Quick Add stays short: title, assignee, and deadline are required; priority and description are optional. Submission is blocked while the team list is still loading (a loading/retry state, never a false "not found"); a team-list load failure shows `"Jamoa ma'lumotlarini yuklab bo'lmadi. Qayta urinib ko'ring."`.
+Quick Add stays short: title, assignee, and deadline date are required; the deadline time defaults to 18:00 in Tashkent and can be edited separately. Template-created tasks keep the template's own configured time unless the creator chooses a manual deadline. Priority and description are optional. Submission is blocked while the team list is still loading (a loading/retry state, never a false "not found"); a team-list load failure shows `"Jamoa ma'lumotlarini yuklab bo'lmadi. Qayta urinib ko'ring."`.
 
 The first screen loads from one consolidated `/api/bootstrap` call (active team list + a Home task summary) rather than several separate requests; the Tasks-tab list, Team detail, and Reports data load lazily only once their tab is actually opened. A small team's assignee picker filters the already-loaded active list locally, with no per-keystroke network search.
 

@@ -1375,6 +1375,10 @@
   font-weight: 600;
 }
 
+.ma-quick-deadline-fields { display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 8px; }
+.ma-quick-deadline-fields label { display: grid; gap: 6px; min-width: 0; }
+@media (max-width: 380px) { .ma-quick-deadline-fields { grid-template-columns: 1fr; } }
+
 /* ── Person picker ─────────────────────────────────────────────────────────── */
 
 .ma-picker-trigger {

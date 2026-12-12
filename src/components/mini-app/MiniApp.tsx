@@ -3255,7 +3255,8 @@ function QuickAddPanel({
   const [title, setTitle] = useState("");
   const [description, setDescription] = useState("");
   const [assigneeId, setAssigneeId] = useState(currentUser.id);
-  const [deadline, setDeadline] = useState("");
+  const [deadlineDate, setDeadlineDate] = useState("");
+  const [deadlineTime, setDeadlineTime] = useState("18:00");
   const [templates, setTemplates] = useState<TaskTemplate[]>([]);
   const [templatesError, setTemplatesError] = useState<string | null>(null);
   const [templateId, setTemplateId] = useState("");
@@ -3286,7 +3287,12 @@ function QuickAddPanel({
   useEffect(() => { void (async () => { await loadTemplates(); })(); }, [loadTemplates]);
   const selectedTemplate = templates.find((item) => item.id === templateId);
   const preview = selectedTemplate && eventOn ? templatePreview(selectedTemplate, eventOn) : null;
-  const effectiveDeadline = selectedTemplate && !deadlineOverridden ? preview?.deadline.slice(0, 16) ?? "" : deadline;
+  const manualDeadline = deadlineDate && deadlineTime ? `${deadlineDate}T${deadlineTime}` : "";
+  const effectiveDeadline = selectedTemplate && !deadlineOverridden ? preview?.deadline.slice(0, 16) ?? "" : manualDeadline;
+  const copyDeadlineToDraft = (value: string) => {
+    setDeadlineDate(value.slice(0, 10));
+    setDeadlineTime(value.slice(11, 16) || "18:00");
+  };
 
   const activeUsers = users.filter((u) => u.isActive);
   // Never allow submission before the team list is ready: an assignee
@@ -3375,7 +3381,7 @@ function QuickAddPanel({
           <div className="ma-form-group">
             <label htmlFor="qa-template">Checkpointli shablon</label>
             <select id="qa-template" value={templateId} onChange={(event) => {
-              const id = event.target.value; setDeadline(effectiveDeadline); setTemplateId(id); setDeadlineOverridden(false); setVideoKind(null);
+              const id = event.target.value; copyDeadlineToDraft(effectiveDeadline); setTemplateId(id); setDeadlineOverridden(false); setVideoKind(null);
               if (id) { setManualCheckpoints([]); setCheckpointTitle(""); setCheckpointDue(""); }
               const chosen = templates.find((item) => item.id === id);
               if (chosen && !title) setTitle(chosen.name);
@@ -3433,10 +3439,19 @@ function QuickAddPanel({
             )}
           </div>
           <div className="ma-form-group">
-            <label htmlFor="qa-deadline">Muddat *</label>
+            <span className="ma-field-label">Muddat *</span>
             {selectedTemplate && <label className="ma-template-override"><input type="checkbox" checked={deadlineOverridden}
-              onChange={(event) => { setDeadline(effectiveDeadline); setDeadlineOverridden(event.target.checked); }} /> Umumiy muddatni qo‘lda belgilash</label>}
-            <input id="qa-deadline" type="datetime-local" value={effectiveDeadline} readOnly={Boolean(selectedTemplate && !deadlineOverridden)} onChange={(e) => setDeadline(e.target.value)} />
+              onChange={(event) => { copyDeadlineToDraft(effectiveDeadline); setDeadlineOverridden(event.target.checked); }} /> Umumiy muddatni qo‘lda belgilash</label>}
+            <div className="ma-quick-deadline-fields">
+              <label htmlFor="qa-deadline-date">Kun
+                <input id="qa-deadline-date" type="date" value={effectiveDeadline.slice(0, 10)}
+                  readOnly={Boolean(selectedTemplate && !deadlineOverridden)} onChange={(event) => setDeadlineDate(event.target.value)} />
+              </label>
+              <label htmlFor="qa-deadline-time">Vaqt
+                <input id="qa-deadline-time" type="time" value={effectiveDeadline.slice(11, 16) || deadlineTime}
+                  readOnly={Boolean(selectedTemplate && !deadlineOverridden)} onChange={(event) => setDeadlineTime(event.target.value)} />
+              </label>
+            </div>
             {relativeDeadlineSummary(effectiveDeadline) && (
               <span className="ma-deadline-summary">{relativeDeadlineSummary(effectiveDeadline)}</span>
             )}
